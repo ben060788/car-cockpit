@@ -107,7 +107,7 @@ class UpdateService {
   UpdateService({http.Client? client}) : _client = client ?? http.Client();
 
   static const githubOwner = 'ben060788';
-  static const githubRepo = 'mazda3-cockpit';
+  static const githubRepo = 'car-cockpit';
   static const githubLatestReleaseUrl =
       'https://api.github.com/repos/$githubOwner/$githubRepo/releases/latest';
 

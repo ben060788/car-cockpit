@@ -243,7 +243,7 @@ class SettingsPage extends StatelessWidget {
             title: const Text('更新來源'),
             subtitle: Text(
               controller.updateManifestUrl.isEmpty
-                  ? 'GitHub：ben060788/mazda3-cockpit 的最新 Release'
+                  ? 'GitHub：ben060788/car-cockpit 的最新 Release'
                   : controller.updateManifestUrl,
             ),
             trailing: FilledButton(

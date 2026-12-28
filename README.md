@@ -24,7 +24,7 @@
    - 沒有這項權限時，仍可用播放控制鍵，但不會顯示曲名
 6. 若車機有藍牙，也請確認系統藍牙已開啟。
 7. 若要覆蓋安裝新版，請直接安裝較新的 APK，不要先解除安裝，以免清掉油耗紀錄與 PIN。
-8. 開啟 App 時會檢查 GitHub 儲存庫 `ben060788/mazda3-cockpit` 的最新 Release。
+8. 開啟 App 時會檢查 GitHub 儲存庫 `ben060788/car-cockpit` 的最新 Release。
    - Release 需附上 `mazda3-cockpit.apk` 與 `update.json`
    - `update.json` 格式見 `update-manifest.example.json`，`versionCode` 必須比車機上的版本大
    - 若有新版，App 會下載 APK，並確認 application ID 與簽章相同後，打開系統安裝畫面
@@ -32,15 +32,15 @@
    - 第一次使用時，若系統要求，請允許「馬自達3座艙」安裝未知應用
    - 新 APK 必須使用同一個 application ID 與同一把簽章金鑰，才能覆蓋安裝並保留資料
    - 這個儲存庫必須是公開的，車機才能在沒有 GitHub 登入的情況下下載 Release
-   - 目前車機若還是 1.2.0 或 1.2.1，需要先手動安裝一次會檢查 `ben060788/mazda3-cockpit` 的版本，之後才能自動抓 Release
+   - 目前車機若還是舊版，需要先手動安裝一次會檢查 `ben060788/car-cockpit` 的版本，之後才能自動抓 Release
 
 若安裝失敗，請確認車機是 ARM 處理器，且 Android 版本至少為 7.0。
 
 ## 發佈 GitHub 更新
 
 1. 使用同一個 application ID `tw.benxiao.mazda3_cockpit` 與同一把簽章金鑰建立新的 APK。
-2. 提高 `pubspec.yaml` 的版本，例如 `1.2.3+7`。`+` 後面的數字就是 `versionCode`，必須比上一版大。
-3. 在公開儲存庫 `ben060788/mazda3-cockpit` 建立 Release，標籤例如 `v1.2.3`。
+2. 提高 `pubspec.yaml` 的版本，例如 `1.2.4+8`。`+` 後面的數字就是 `versionCode`，必須比上一版大。
+3. 在公開儲存庫 `ben060788/car-cockpit` 建立 Release，標籤例如 `v1.2.4`。
 4. 附上兩個檔案：
    - `mazda3-cockpit.apk`
    - `update.json`，內容包含 `versionCode`、`versionName`、`apkUrl`
