@@ -91,11 +91,47 @@ class LaunchableApp {
   const LaunchableApp({
     required this.packageName,
     required this.label,
+    this.iconPng,
   });
 
   final String packageName;
   final String label;
+  final List<int>? iconPng;
 }
+
+class ParkingSpot {
+  const ParkingSpot({
+    required this.latitude,
+    required this.longitude,
+    required this.recordedAt,
+    required this.automatic,
+  });
+
+  final double latitude;
+  final double longitude;
+  final DateTime recordedAt;
+  final bool automatic;
+
+  Map<String, Object?> toJson() => {
+        'latitude': latitude,
+        'longitude': longitude,
+        'recordedAt': recordedAt.toIso8601String(),
+        'automatic': automatic,
+      };
+
+  factory ParkingSpot.fromJson(Map<String, dynamic> json) {
+    return ParkingSpot(
+      latitude: (json['latitude'] as num).toDouble(),
+      longitude: (json['longitude'] as num).toDouble(),
+      recordedAt: DateTime.parse(json['recordedAt'] as String),
+      automatic: json['automatic'] == true,
+    );
+  }
+}
+
+enum SpeedDisplayMode { digital, tape }
+
+enum HomePanel { weather, compass, attitude, trip, parking }
 
 class FuelFill {
   const FuelFill({

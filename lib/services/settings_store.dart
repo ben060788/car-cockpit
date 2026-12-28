@@ -3,6 +3,9 @@ import 'dart:math';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/models.dart';
+import 'speed_warning.dart';
+
 class SettingsStore {
   SettingsStore(this._prefs);
 
@@ -16,6 +19,12 @@ class SettingsStore {
   static const _preferBraveKey = 'prefer_brave';
   static const _vehicleNameKey = 'vehicle_name';
   static const _updateUrlKey = 'update_manifest_url';
+  static const _speedModeKey = 'speed_display_mode';
+  static const _speedLimitKey = 'speed_limit_kmh';
+  static const _speedSoundKey = 'speed_warning_sound';
+  static const _nightModeKey = 'night_mode';
+  static const _homePanelKey = 'home_panel';
+  static const _parkingKey = 'parking_spot';
 
   String pin() {
     final existing = _prefs.getString(_pinKey);
@@ -83,6 +92,76 @@ class SettingsStore {
       packages.insert(0, 'com.brave.browser');
     }
     return packages;
+  }
+
+  SpeedDisplayMode get speedDisplayMode {
+    return _prefs.getString(_speedModeKey) == 'tape'
+        ? SpeedDisplayMode.tape
+        : SpeedDisplayMode.digital;
+  }
+
+  Future<void> setSpeedDisplayMode(SpeedDisplayMode mode) {
+    return _prefs.setString(
+      _speedModeKey,
+      mode == SpeedDisplayMode.tape ? 'tape' : 'digital',
+    );
+  }
+
+  int get speedLimitKmh {
+    final value = _prefs.getInt(_speedLimitKey) ?? 0;
+    return speedLimitChoices.contains(value) ? value : 0;
+  }
+
+  Future<void> setSpeedLimitKmh(int value) {
+    return _prefs.setInt(_speedLimitKey, value);
+  }
+
+  bool get speedWarningSound => _prefs.getBool(_speedSoundKey) ?? true;
+
+  Future<void> setSpeedWarningSound(bool value) {
+    return _prefs.setBool(_speedSoundKey, value);
+  }
+
+  bool get nightMode => _prefs.getBool(_nightModeKey) ?? false;
+
+  Future<void> setNightMode(bool value) => _prefs.setBool(_nightModeKey, value);
+
+  HomePanel get homePanel {
+    final raw = _prefs.getString(_homePanelKey);
+    return HomePanel.values.firstWhere(
+      (item) => item.name == raw,
+      orElse: () => HomePanel.weather,
+    );
+  }
+
+  Future<void> setHomePanel(HomePanel panel) {
+    return _prefs.setString(_homePanelKey, panel.name);
+  }
+
+  ParkingSpot? parkingSpot() {
+    final raw = _prefs.getString(_parkingKey);
+    if (raw == null || raw.isEmpty) {
+      return null;
+    }
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) {
+        return ParkingSpot.fromJson(decoded);
+      }
+      if (decoded is Map) {
+        return ParkingSpot.fromJson(Map<String, dynamic>.from(decoded));
+      }
+    } catch (_) {
+      return null;
+    }
+    return null;
+  }
+
+  Future<void> setParkingSpot(ParkingSpot? spot) {
+    if (spot == null) {
+      return _prefs.remove(_parkingKey);
+    }
+    return _prefs.setString(_parkingKey, jsonEncode(spot.toJson()));
   }
 
   Future<void> setShortcuts(List<String> packages) async {

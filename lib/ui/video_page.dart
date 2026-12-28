@@ -50,12 +50,14 @@ class _VideoPageState extends State<VideoPage> {
   }
 
   Future<void> _syncPlayer() async {
-    if (!controller.inAppPlayerVisible || !controller.safety.videoAllowed) {
-      await _video?.pause();
+    if (!controller.inAppPlayerVisible) {
       return;
     }
     final url = controller.activeLink;
-    if (url == null || url == _loadedUrl) {
+    if (url == null) {
+      return;
+    }
+    if (url == _loadedUrl) {
       return;
     }
     _loadedUrl = url;
@@ -82,10 +84,6 @@ class _VideoPageState extends State<VideoPage> {
       final video = VideoPlayerController.networkUrl(parsed.uri);
       try {
         await video.initialize();
-        if (!controller.safety.videoAllowed) {
-          await video.dispose();
-          return;
-        }
         await video.play();
         _video = video;
       } catch (_) {
@@ -104,12 +102,8 @@ class _VideoPageState extends State<VideoPage> {
     final safety = controller.safety;
     final layout = CockpitLayout.of(context);
     return Container(
-      decoration: BoxDecoration(
-        color: CockpitColors.panel,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: CockpitColors.line),
-      ),
-      padding: EdgeInsets.all(layout.short ? 8 : 12),
+      decoration: cockpitPanelDecoration(),
+      padding: EdgeInsets.all(layout.short ? 6 : 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -143,7 +137,7 @@ class _VideoPageState extends State<VideoPage> {
             'PIN：${controller.pin}',
             style: TextStyle(
               color: Colors.white,
-              fontSize: layout.short ? 18 : 28,
+              fontSize: layout.short ? 16 : 28,
               fontWeight: FontWeight.w800,
             ),
           ),
@@ -165,7 +159,7 @@ class _VideoPageState extends State<VideoPage> {
               ),
               const SizedBox(width: 8),
               SizedBox(
-                height: layout.short ? 40 : 52,
+                height: 48,
                 child: FilledButton(
                   onPressed: () => _open(VideoOpenMode.brave),
                   child: const Text('用 Brave 開啟'),
@@ -173,7 +167,7 @@ class _VideoPageState extends State<VideoPage> {
               ),
               const SizedBox(width: 8),
               SizedBox(
-                height: layout.short ? 40 : 52,
+                height: 48,
                 child: OutlinedButton(
                   onPressed: () => _open(VideoOpenMode.inApp),
                   child: const Text('內建播放'),
@@ -190,7 +184,7 @@ class _VideoPageState extends State<VideoPage> {
               style: const TextStyle(color: CockpitColors.text),
             ),
           ],
-          const SizedBox(height: 8),
+          SizedBox(height: layout.short ? 4 : 8),
           Expanded(child: _playerArea(safety.videoAllowed, safety.blockReason)),
         ],
       ),
@@ -198,7 +192,8 @@ class _VideoPageState extends State<VideoPage> {
   }
 
   Widget _playerArea(bool allowed, String reason) {
-    if (!allowed) {
+    final playing = controller.inAppPlayerVisible && (_video != null || _web != null);
+    if (!allowed && !playing) {
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -230,17 +225,25 @@ class _VideoPageState extends State<VideoPage> {
       );
     }
     if (_web != null) {
-      return WebViewWidget(controller: _web!);
+      return _pictureGate(
+        allowed: allowed,
+        reason: reason,
+        child: WebViewWidget(controller: _web!),
+      );
     }
     final video = _video;
     if (video != null && video.value.isInitialized) {
       return Column(
         children: [
           Expanded(
-            child: Center(
-              child: AspectRatio(
-                aspectRatio: video.value.aspectRatio == 0 ? 16 / 9 : video.value.aspectRatio,
-                child: VideoPlayer(video),
+            child: _pictureGate(
+              allowed: allowed,
+              reason: reason,
+              child: Center(
+                child: AspectRatio(
+                  aspectRatio: video.value.aspectRatio == 0 ? 16 / 9 : video.value.aspectRatio,
+                  child: VideoPlayer(video),
+                ),
               ),
             ),
           ),
@@ -265,6 +268,33 @@ class _VideoPageState extends State<VideoPage> {
       );
     }
     return const Center(child: CircularProgressIndicator());
+  }
+
+  Widget _pictureGate({
+    required bool allowed,
+    required String reason,
+    required Widget child,
+  }) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        child,
+        if (!allowed)
+          ColoredBox(
+            color: CockpitColors.background,
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Text(
+                  '$reason\n播放位置會保留，停車後畫面會回來。',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: CockpitColors.warn, fontSize: 18),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
   }
 
   Future<void> _open(VideoOpenMode mode) async {

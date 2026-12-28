@@ -1,11 +1,15 @@
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../models/models.dart';
 import '../state/cockpit_controller.dart';
 import '../theme/cockpit_theme.dart';
+
 import 'dashboard_view.dart';
 import 'fuel_page.dart';
 import 'layout_metrics.dart';
+import 'night_hud.dart';
 import 'other_pages.dart';
 import 'video_page.dart';
 
@@ -20,6 +24,22 @@ class CockpitShell extends StatelessWidget {
       animation: controller,
       builder: (context, _) {
         final layout = CockpitLayout.of(context);
+        if (controller.nightMode) {
+          final videoActive =
+              controller.inAppPlayerVisible || controller.activeLink != null;
+          return Scaffold(
+            backgroundColor: Colors.black,
+            body: Stack(
+              children: [
+                if (videoActive)
+                  IgnorePointer(
+                    child: VideoPage(controller: controller),
+                  ),
+                NightHud(controller: controller),
+              ],
+            ),
+          );
+        }
         return Scaffold(
           body: SafeArea(
             child: Padding(
@@ -51,6 +71,20 @@ class CockpitShell extends StatelessWidget {
   }
 
   Widget _page() {
+    final videoActive = controller.inAppPlayerVisible || controller.activeLink != null;
+    final showVideo = videoActive || controller.page == CockpitPage.video;
+    return Stack(
+      children: [
+        // Keep the player mounted and painted so audio continues while the
+        // picture is covered by the current page or the driving mask.
+        if (showVideo) VideoPage(controller: controller),
+        if (controller.page != CockpitPage.video)
+          Positioned.fill(child: _visiblePage()),
+      ],
+    );
+  }
+
+  Widget _visiblePage() {
     switch (controller.page) {
       case CockpitPage.instruments:
         return DashboardView(controller: controller);
@@ -59,7 +93,7 @@ class CockpitShell extends StatelessWidget {
       case CockpitPage.music:
         return MusicPage(controller: controller);
       case CockpitPage.video:
-        return VideoPage(controller: controller);
+        return const SizedBox.shrink();
       case CockpitPage.fuel:
         return FuelPage(controller: controller);
       case CockpitPage.bluetooth:
@@ -87,11 +121,7 @@ class _StatusBar extends StatelessWidget {
     return Container(
       height: layout.statusHeight,
       padding: EdgeInsets.symmetric(horizontal: layout.short ? 8 : 12),
-      decoration: BoxDecoration(
-        color: CockpitColors.panel,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: CockpitColors.line),
-      ),
+      decoration: cockpitPanelDecoration(radius: 14),
       child: Row(
         children: [
           InkWell(
@@ -141,15 +171,24 @@ class _StatusBar extends StatelessWidget {
               ),
             ),
           ),
-          SizedBox(width: layout.short ? 8 : 16),
-          Text(
-            controller.bluetoothEnabled ? '藍牙開啟' : '藍牙關閉',
-            style: TextStyle(
-              color: controller.bluetoothEnabled ? CockpitColors.good : CockpitColors.muted,
-              fontSize: layout.short ? 12 : 14,
+          if (!layout.short) ...[
+            const SizedBox(width: 16),
+            Text(
+              controller.bluetoothEnabled ? '藍牙開啟' : '藍牙關閉',
+              style: TextStyle(
+                color: controller.bluetoothEnabled ? CockpitColors.good : CockpitColors.muted,
+                fontSize: 14,
+              ),
+            ),
+          ],
+          const Spacer(),
+          SizedBox(
+            height: 48,
+            child: TextButton(
+              onPressed: () => controller.setNightMode(true),
+              child: const Text('夜間'),
             ),
           ),
-          const Spacer(),
           Text(
             temp,
             style: TextStyle(
@@ -234,14 +273,51 @@ class _Banner extends StatelessWidget {
   }
 }
 
-class _SideNav extends StatelessWidget {
+class _SideNav extends StatefulWidget {
   const _SideNav({required this.controller, required this.layout});
 
   final CockpitController controller;
   final CockpitLayout layout;
 
   @override
+  State<_SideNav> createState() => _SideNavState();
+}
+
+class _SideNavState extends State<_SideNav> {
+  final ScrollController _scroll = ScrollController();
+  CockpitPage? _shownPage;
+
+  CockpitController get controller => widget.controller;
+  CockpitLayout get layout => widget.layout;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _revealSelected() {
+    if (!layout.scrollNav || !_scroll.hasClients) {
+      return;
+    }
+    final index = CockpitPage.values.indexOf(controller.page);
+    final target = (index * 48.0).clamp(0.0, _scroll.position.maxScrollExtent);
+    if ((_scroll.offset - target).abs() < 1) {
+      return;
+    }
+    _scroll.jumpTo(target);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    if (_shownPage != controller.page) {
+      _shownPage = controller.page;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _revealSelected();
+        }
+      });
+    }
     final items = <(CockpitPage, IconData, String)>[
       (CockpitPage.instruments, Icons.speed, '儀表'),
       (CockpitPage.navigation, Icons.navigation, '導航'),
@@ -251,24 +327,30 @@ class _SideNav extends StatelessWidget {
       (CockpitPage.bluetooth, Icons.bluetooth, '藍牙'),
       (CockpitPage.settings, Icons.settings, '設定'),
     ];
-    return Container(
-      width: layout.navWidth,
-      decoration: BoxDecoration(
-        color: CockpitColors.panel,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: CockpitColors.line),
-      ),
-      child: Column(
-        children: items.map((item) {
-          final selected = controller.page == item.$1;
-          return Expanded(
-            child: Tooltip(
-              message: item.$3,
-              child: InkWell(
-                onTap: () => controller.setPage(item.$1),
-                child: Container(
-                  width: double.infinity,
-                  color: selected ? const Color(0xFF1C4E78) : Colors.transparent,
+    Widget tile((CockpitPage, IconData, String) item) {
+      final selected = controller.page == item.$1;
+      return Tooltip(
+        message: item.$3,
+        child: InkWell(
+          onTap: () => controller.setPage(item.$1),
+          borderRadius: BorderRadius.circular(14),
+          child: Container(
+            margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+            decoration: BoxDecoration(
+              color: selected ? const Color(0xFF1C3148) : Colors.transparent,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 4,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    color: selected ? CockpitColors.soulRed : Colors.transparent,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+                Expanded(
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
@@ -278,7 +360,7 @@ class _SideNav extends StatelessWidget {
                         color: selected ? Colors.white : CockpitColors.cyan,
                       ),
                       if (layout.showNavLabels) ...[
-                        SizedBox(height: layout.short ? 1 : 4),
+                        const SizedBox(height: 2),
                         Text(
                           item.$3,
                           maxLines: 1,
@@ -292,11 +374,29 @@ class _SideNav extends StatelessWidget {
                     ],
                   ),
                 ),
-              ),
+              ],
             ),
-          );
-        }).toList(),
-      ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      width: layout.navWidth,
+      decoration: cockpitPanelDecoration(radius: 16),
+      child: layout.scrollNav
+          ? ListView(
+              key: const Key('side-nav'),
+              controller: _scroll,
+              children: [
+                for (final item in items) SizedBox(height: 48, child: tile(item)),
+              ],
+            )
+          : Column(
+              children: [
+                for (final item in items) Expanded(child: tile(item)),
+              ],
+            ),
     );
   }
 }
@@ -312,7 +412,17 @@ class _AppDock extends StatelessWidget {
     final apps = <LaunchableApp>[];
     for (final packageName in controller.dockPackages) {
       if (packageName == 'com.brave.browser') {
-        apps.add(const LaunchableApp(packageName: 'com.brave.browser', label: 'Brave'));
+        LaunchableApp brave = const LaunchableApp(
+          packageName: 'com.brave.browser',
+          label: 'Brave',
+        );
+        for (final installed in controller.installedApps) {
+          if (installed.packageName == 'com.brave.browser') {
+            brave = installed;
+            break;
+          }
+        }
+        apps.add(brave);
         continue;
       }
       LaunchableApp? match;
@@ -327,18 +437,14 @@ class _AppDock extends StatelessWidget {
       }
     }
 
-    final buttonWidth = layout.short ? 72.0 : 92.0;
+    final buttonWidth = layout.short ? 108.0 : 120.0;
     return Container(
       height: layout.dockHeight,
       padding: EdgeInsets.symmetric(
         horizontal: layout.short ? 6 : 8,
-        vertical: layout.short ? 4 : 8,
+        vertical: 4,
       ),
-      decoration: BoxDecoration(
-        color: CockpitColors.panel,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: CockpitColors.line),
-      ),
+      decoration: cockpitPanelDecoration(radius: 16),
       child: ListView(
         scrollDirection: Axis.horizontal,
         children: [
@@ -349,24 +455,41 @@ class _AppDock extends StatelessWidget {
               padding: const EdgeInsets.only(right: 8),
               child: SizedBox(
                 width: buttonWidth,
+                height: 48,
                 child: FilledButton(
                   style: FilledButton.styleFrom(
                     backgroundColor: missingBrave
                         ? CockpitColors.soulRed
                         : const Color(0xFF1F5F8B),
                     foregroundColor: Colors.white,
-                    padding: EdgeInsets.zero,
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
                     textStyle: TextStyle(
-                      fontSize: layout.short ? 13 : 16,
+                      fontSize: layout.short ? 12 : 14,
                       fontWeight: FontWeight.w800,
                     ),
                   ),
                   onPressed: () => controller.launchApp(app.packageName),
-                  child: Text(
-                    missingBrave ? 'Brave\n未安裝' : app.label,
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (app.iconPng != null && app.iconPng!.isNotEmpty) ...[
+                        Image.memory(
+                          Uint8List.fromList(app.iconPng!),
+                          width: layout.short ? 20 : 22,
+                          height: layout.short ? 20 : 22,
+                          gaplessPlayback: true,
+                        ),
+                        const SizedBox(width: 4),
+                      ],
+                      Flexible(
+                        child: Text(
+                          missingBrave ? 'Brave 未安裝' : app.label,
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -374,11 +497,11 @@ class _AppDock extends StatelessWidget {
           }),
           SizedBox(
             width: buttonWidth,
+            height: 48,
             child: OutlinedButton(
               style: OutlinedButton.styleFrom(
                 padding: EdgeInsets.zero,
-                minimumSize: Size.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                minimumSize: const Size(48, 48),
               ),
               onPressed: () => _editDock(context),
               child: const Text('新增', maxLines: 1),

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/models.dart';
+import '../services/speed_warning.dart';
 import '../state/cockpit_controller.dart';
 import '../theme/cockpit_theme.dart';
 import 'layout_metrics.dart';
@@ -134,7 +135,7 @@ class NavigationPage extends StatelessWidget {
           if (maps.isNotEmpty) ...[
             const SizedBox(height: 6),
             SizedBox(
-              height: 40,
+              height: 48,
               child: ListView(
                 scrollDirection: Axis.horizontal,
                 children: maps
@@ -222,6 +223,7 @@ class SettingsPage extends StatelessWidget {
       child: Material(
         color: Colors.transparent,
         child: ListView(
+        key: const Key('settings-list'),
         children: [
           ListTile(
             title: const Text('車型名稱'),
@@ -295,6 +297,55 @@ class SettingsPage extends StatelessWidget {
             onChanged: controller.setPreferBrave,
           ),
           ListTile(
+            title: const Text('時速顯示'),
+            subtitle: Text(
+              controller.speedDisplayMode == SpeedDisplayMode.tape ? '航空時速帶' : '大型數字時速',
+            ),
+            trailing: FilledButton(
+              onPressed: () => controller.setSpeedDisplayMode(
+                controller.speedDisplayMode == SpeedDisplayMode.tape
+                    ? SpeedDisplayMode.digital
+                    : SpeedDisplayMode.tape,
+              ),
+              child: const Text('切換'),
+            ),
+          ),
+          ListTile(
+            title: const Text('自訂速限'),
+            subtitle: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final choice in speedLimitChoices)
+                  SizedBox(
+                    height: 48,
+                    child: ChoiceChip(
+                      label: Text(speedLimitLabel(choice)),
+                      selected: controller.speedLimitKmh == choice,
+                      onSelected: (_) => controller.setSpeedLimitKmh(choice),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          SwitchListTile(
+            title: const Text('超速時播放提示音'),
+            value: controller.speedWarningSound,
+            onChanged: controller.setSpeedWarningSound,
+          ),
+          ListTile(
+            title: const Text('停車位置'),
+            subtitle: Text(
+              controller.parkingSpot == null
+                  ? '尚未記住車位'
+                  : '${controller.parkingSpot!.latitude.toStringAsFixed(5)}, ${controller.parkingSpot!.longitude.toStringAsFixed(5)}',
+            ),
+            trailing: FilledButton(
+              onPressed: () => controller.rememberParking(),
+              child: const Text('記住車位'),
+            ),
+          ),
+          ListTile(
             title: const Text('Brave 瀏覽器'),
             subtitle: Text(controller.braveInstalled ? '已安裝' : '尚未安裝'),
           ),
@@ -316,7 +367,7 @@ class SettingsPage extends StatelessWidget {
           ),
           const ListTile(
             title: Text('行駛安全'),
-            subtitle: Text('時速達到 5 km/h 時會暫停並隱藏影片。若沒有 GPS，需先確認已停車。'),
+            subtitle: Text('時速達到 5 km/h 時會隱藏影片畫面，但音樂與影片聲音會繼續。Brave 在背景是否繼續出聲，取決於瀏覽器本身。若沒有 GPS，需先確認已停車才會顯示畫面。'),
           ),
         ],
         ),
@@ -401,11 +452,7 @@ class _Panel extends StatelessWidget {
   Widget build(BuildContext context) {
     final layout = CockpitLayout.of(context);
     return Container(
-      decoration: BoxDecoration(
-        color: CockpitColors.panel,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: CockpitColors.line),
-      ),
+      decoration: cockpitPanelDecoration(),
       padding: EdgeInsets.all(layout.short ? 8 : 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

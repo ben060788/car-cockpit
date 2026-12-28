@@ -29,12 +29,15 @@ class DriveSafety {
     return parkedConfirmed;
   }
 
+  /// Picture stays hidden while moving. Audio may continue.
+  bool get pictureAllowed => videoAllowed;
+
   String get blockReason {
     if (isMoving) {
-      return '行駛中無法觀看影片，請先停車';
+      return '行駛中已隱藏影片畫面，聲音會繼續播放';
     }
     if (!videoAllowed) {
-      return '目前沒有可靠的時速資料，請確認車輛已停妥後再播放';
+      return '目前沒有可靠的時速資料，請確認車輛已停妥後再顯示影片';
     }
     return '';
   }

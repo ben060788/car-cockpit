@@ -14,13 +14,16 @@ class CockpitLayout {
 
   double get pad => short ? 4 : 8;
   double get gap => short ? 4 : 8;
-  double get statusHeight => short ? 32 : 46;
-  double get dockHeight => short ? 50 : 84;
-  double get navWidth => short ? 54 : (compact ? 72 : 84);
+  double get statusHeight => short ? 48 : 52;
+  double get dockHeight => short ? 60 : 84;
+  double get navWidth => short ? 56 : (compact ? 76 : 88);
   double get tapeWidth => short ? 0 : (compact ? 68 : 92);
-  double get altitudeWidth => short ? 80 : tapeWidth;
-  double get weatherWidth => short ? 156 : (compact ? 200 : 250);
-  double get navIconSize => short ? 18 : 24;
+  double get speedWidth => short ? 86 : (compact ? 108 : 128);
+  double get altitudeWidth => short ? 74 : tapeWidth;
+  double get weatherWidth => short ? 148 : (compact ? 200 : 250);
+  double get navIconSize => short ? 20 : 24;
   double get navLabelSize => short ? 10 : 14;
-  bool get showNavLabels => !short;
+  bool get showNavLabels => !short && size.height >= 560;
+  bool get scrollNav => short || size.height < 560;
+  double get touch => 48;
 }

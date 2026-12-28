@@ -16,6 +16,8 @@ import '../services/location_service.dart';
 import '../services/native_bridge.dart';
 import '../services/sensor_service.dart';
 import '../services/settings_store.dart';
+import '../services/speed_warning.dart';
+import '../services/trip_computer.dart';
 import '../services/update_service.dart';
 import '../services/weather_service.dart';
 
@@ -77,6 +79,18 @@ class CockpitController extends ChangeNotifier {
   bool parkedConfirmed = false;
   bool externalVideoActive = false;
   bool inAppPlayerVisible = false;
+  bool braveHiddenForDrive = false;
+  bool nightMode = false;
+  SpeedDisplayMode speedDisplayMode = SpeedDisplayMode.digital;
+  int speedLimitKmh = 0;
+  bool speedWarningSound = true;
+  HomePanel homePanel = HomePanel.weather;
+  ParkingSpot? parkingSpot;
+  final TripComputer trip = TripComputer();
+  bool bluetoothAudioConnected = false;
+  bool _pictureHiddenAnnounced = false;
+  bool _speedAlertActive = false;
+  DateTime? _lastSpeedToneAt;
   List<FuelFill> fuelFills = [];
   NowPlaying nowPlaying = NowPlaying.unavailable('正在讀取播放狀態');
   int? androidSdk;
@@ -99,6 +113,16 @@ class CockpitController extends ChangeNotifier {
         gpsAvailable: gps != null,
         parkedConfirmed: parkedConfirmed,
       );
+
+  bool get hideVideoPicture => !safety.pictureAllowed;
+
+  SpeedAlertLevel get speedAlert => speedAlertLevel(
+        speedKmh: gps?.speedKmh,
+        limitKmh: storesReady ? speedLimitKmh : 0,
+      );
+
+  bool get speedFlashOn =>
+      speedAlert != SpeedAlertLevel.none && now.second.isEven;
 
   double? get headingDeg {
     final gpsHeading = gps?.headingDeg;
@@ -123,6 +147,12 @@ class CockpitController extends ChangeNotifier {
     pin = settings.pin();
     preferBrave = settings.preferBrave;
     dockPackages = settings.shortcuts();
+    speedDisplayMode = settings.speedDisplayMode;
+    speedLimitKmh = settings.speedLimitKmh;
+    speedWarningSound = settings.speedWarningSound;
+    nightMode = settings.nightMode;
+    homePanel = settings.homePanel;
+    parkingSpot = settings.parkingSpot();
     final version = await native.appVersionInfo();
     versionCode = (version['versionCode'] as num?)?.toInt() ?? 0;
     versionName = version['versionName'] as String? ?? '';
@@ -233,6 +263,12 @@ class CockpitController extends ChangeNotifier {
     bluetoothMessage = (status['message'] as String?) ??
         (bluetoothEnabled ? '藍牙已開啟' : '藍牙未開啟或此車機沒有藍牙');
     bonded = await native.bondedDevices();
+    final connectedNow = bonded.any((device) => device.connected);
+    final disconnected = bluetoothAudioConnected && !connectedNow;
+    bluetoothAudioConnected = connectedNow;
+    if (disconnected) {
+      _maybeRecordParking(automatic: true);
+    }
     notifyListeners();
   }
 
@@ -308,6 +344,7 @@ class CockpitController extends ChangeNotifier {
   void confirmParked() {
     parkedConfirmed = true;
     banner = null;
+    unawaited(_syncVideoPicture());
     notifyListeners();
   }
 
@@ -325,6 +362,10 @@ class CockpitController extends ChangeNotifier {
     }
 
     pendingLink = parsed.uri.toString();
+    if (safety.isMoving) {
+      // Brave would show the picture. Keep playback inside the app and hide it.
+      return openLink(parsed.uri.toString(), VideoOpenMode.inApp);
+    }
     if (!safety.videoAllowed) {
       banner = safety.blockReason;
       page = CockpitPage.video;
@@ -337,7 +378,10 @@ class CockpitController extends ChangeNotifier {
   }
 
   Future<String?> openLink(String url, VideoOpenMode mode) async {
-    if (!safety.videoAllowed) {
+    if (safety.isMoving && mode == VideoOpenMode.brave) {
+      mode = VideoOpenMode.inApp;
+    }
+    if (!safety.videoAllowed && !safety.isMoving) {
       pendingLink = url;
       banner = safety.blockReason;
       page = CockpitPage.video;
@@ -366,6 +410,7 @@ class CockpitController extends ChangeNotifier {
         return banner;
       }
       externalVideoActive = true;
+      braveHiddenForDrive = false;
       inAppPlayerVisible = false;
       page = CockpitPage.video;
       notifyListeners();
@@ -515,20 +560,160 @@ class CockpitController extends ChangeNotifier {
     final firstFix = gps == null;
     gps = fix;
     gpsStatus = location.statusMessage;
+    trip.add(fix);
     if (firstFix) {
       unawaited(refreshWeather());
     }
+    _handleSpeedWarning();
     if (safety.isMoving) {
       parkedConfirmed = false;
-      if (inAppPlayerVisible || externalVideoActive) {
-        inAppPlayerVisible = false;
-        banner = '行駛中已隱藏影片，請專心駕駛';
-        page = CockpitPage.instruments;
-        if (externalVideoActive) {
-          native.bringToFront();
-        }
-        externalVideoActive = false;
+    }
+    unawaited(_syncVideoPicture());
+    notifyListeners();
+  }
+
+  Future<void> _syncVideoPicture() async {
+    if (safety.isMoving) {
+      if ((inAppPlayerVisible || externalVideoActive) && !_pictureHiddenAnnounced) {
+        banner = '行駛中已隱藏影片畫面，聲音繼續播放';
+        _pictureHiddenAnnounced = true;
       }
+      if (externalVideoActive && !braveHiddenForDrive) {
+        // Hide Brave's picture. Do not pause it or send a stop command.
+        await native.bringToFront();
+        braveHiddenForDrive = true;
+        // If Brave paused itself after leaving the foreground, ask the
+        // current media session to continue. This cannot force Brave to
+        // keep decoding if the browser suspends background playback.
+        await native.mediaControl('play');
+      }
+      return;
+    }
+    _pictureHiddenAnnounced = false;
+    if (braveHiddenForDrive && safety.pictureAllowed) {
+      braveHiddenForDrive = false;
+      externalVideoActive = true;
+      await native.launchPackage('com.brave.browser');
+    }
+  }
+
+  void _handleSpeedWarning() {
+    final alert = speedAlert;
+    if (alert == SpeedAlertLevel.none) {
+      _speedAlertActive = false;
+      return;
+    }
+    if (!speedWarningSound) {
+      _speedAlertActive = true;
+      return;
+    }
+    final last = _lastSpeedToneAt;
+    final due = last == null || now.difference(last) >= const Duration(seconds: 4);
+    if (!_speedAlertActive || due) {
+      _lastSpeedToneAt = now;
+      unawaited(native.playWarningTone());
+    }
+    _speedAlertActive = true;
+  }
+
+  Future<void> rememberParking({bool automatic = false}) async {
+    final fix = gps;
+    if (fix == null) {
+      if (!automatic) {
+        banner = '尚無 GPS，無法記住車位';
+        notifyListeners();
+      }
+      return;
+    }
+    final spot = ParkingSpot(
+      latitude: fix.latitude,
+      longitude: fix.longitude,
+      recordedAt: DateTime.now(),
+      automatic: automatic,
+    );
+    parkingSpot = spot;
+    if (storesReady) {
+      await settings.setParkingSpot(spot);
+    }
+    banner = automatic ? '已自動記住停車位置' : '已記住車位';
+    notifyListeners();
+  }
+
+  void _maybeRecordParking({required bool automatic}) {
+    final speed = gps?.speedKmh;
+    if (gps == null || speed == null || speed > 1.5) {
+      return;
+    }
+    unawaited(rememberParking(automatic: automatic));
+  }
+
+  Future<void> openParkingNavigation() async {
+    final spot = parkingSpot;
+    if (spot == null) {
+      banner = '尚未記住車位';
+      notifyListeners();
+      return;
+    }
+    final opened = await native.openNavigation(
+      latitude: spot.latitude,
+      longitude: spot.longitude,
+    );
+    if (!opened) {
+      banner = '無法開啟導航，請確認已安裝地圖應用';
+      notifyListeners();
+    }
+  }
+
+  Future<void> resetTrip() async {
+    final speed = gps?.speedKmh ?? 0;
+    if (speed >= movingSpeedKmh) {
+      banner = '請停車後再重設行程';
+      notifyListeners();
+      return;
+    }
+    trip.reset();
+    banner = '行程已重設';
+    notifyListeners();
+  }
+
+  Future<void> cycleHomePanel() async {
+    const order = HomePanel.values;
+    final next = order[(homePanel.index + 1) % order.length];
+    homePanel = next;
+    if (storesReady) {
+      await settings.setHomePanel(next);
+    }
+    notifyListeners();
+  }
+
+  Future<void> setNightMode(bool value) async {
+    nightMode = value;
+    if (storesReady) {
+      await settings.setNightMode(value);
+    }
+    notifyListeners();
+  }
+
+  Future<void> setSpeedDisplayMode(SpeedDisplayMode mode) async {
+    speedDisplayMode = mode;
+    if (storesReady) {
+      await settings.setSpeedDisplayMode(mode);
+    }
+    notifyListeners();
+  }
+
+  Future<void> setSpeedLimitKmh(int value) async {
+    speedLimitKmh = value;
+    if (storesReady) {
+      await settings.setSpeedLimitKmh(value);
+    }
+    notifyListeners();
+  }
+
+  Future<void> setSpeedWarningSound(bool value) async {
+    speedWarningSound = value;
+    if (storesReady) {
+      await settings.setSpeedWarningSound(value);
     }
     notifyListeners();
   }
@@ -563,7 +748,7 @@ class CockpitController extends ChangeNotifier {
     banner = '收到手機傳來的連結';
     page = CockpitPage.video;
     notifyListeners();
-    if (safety.videoAllowed) {
+    if (safety.videoAllowed || safety.isMoving) {
       await submitLink(event.url);
     } else {
       banner = safety.blockReason;

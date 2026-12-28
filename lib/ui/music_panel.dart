@@ -17,7 +17,7 @@ class MusicPanel extends StatelessWidget {
     final tight = compact || layout.short;
     return Container(
       width: double.infinity,
-      padding: EdgeInsets.all(tight ? 6 : 12),
+      padding: EdgeInsets.all(layout.short ? 2 : (tight ? 6 : 12)),
       decoration: BoxDecoration(
         color: CockpitColors.panelAlt,
         borderRadius: BorderRadius.circular(14),
@@ -71,7 +71,7 @@ class MusicPanel extends StatelessWidget {
                 style: TextButton.styleFrom(
                   visualDensity: VisualDensity.compact,
                   padding: EdgeInsets.zero,
-                  minimumSize: const Size(0, 28),
+                  minimumSize: const Size(48, 48),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
                 onPressed: controller.native.openNotificationAccessSettings,
@@ -81,32 +81,62 @@ class MusicPanel extends StatelessWidget {
           ],
           if (compact && layout.short) const Spacer(),
           Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: [
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                iconSize: tight ? 28 : 36,
+              _MusicButton(
+                tooltip: '上一首',
+                icon: Icons.skip_previous,
                 color: Colors.white,
                 onPressed: controller.mediaPrevious,
-                icon: const Icon(Icons.skip_previous),
               ),
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                iconSize: tight ? 34 : 44,
+              _MusicButton(
+                tooltip: media.isPlaying ? '暫停' : '播放',
+                icon: media.isPlaying ? Icons.pause_circle : Icons.play_circle,
                 color: CockpitColors.amber,
+                iconSize: 40,
                 onPressed: controller.mediaPlayPause,
-                icon: Icon(media.isPlaying ? Icons.pause_circle : Icons.play_circle),
               ),
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                iconSize: tight ? 28 : 36,
+              _MusicButton(
+                tooltip: '下一首',
+                icon: Icons.skip_next,
                 color: Colors.white,
                 onPressed: controller.mediaNext,
-                icon: const Icon(Icons.skip_next),
               ),
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _MusicButton extends StatelessWidget {
+  const _MusicButton({
+    required this.tooltip,
+    required this.icon,
+    required this.color,
+    required this.onPressed,
+    this.iconSize = 32,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final Color color;
+  final VoidCallback onPressed;
+  final double iconSize;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 48,
+      height: 48,
+      child: IconButton(
+        tooltip: tooltip,
+        padding: EdgeInsets.zero,
+        iconSize: iconSize,
+        color: color,
+        onPressed: onPressed,
+        icon: Icon(icon),
       ),
     );
   }

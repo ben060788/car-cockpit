@@ -11,7 +11,12 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.BitmapDrawable
 import android.media.AudioManager
+import android.media.ToneGenerator
+import java.io.ByteArrayOutputStream
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -85,6 +90,10 @@ class MainActivity : FlutterActivity() {
                         }
                         "bringToFront" -> {
                             bringToFront()
+                            result.success(null)
+                        }
+                        "playWarningTone" -> {
+                            playWarningTone()
                             result.success(null)
                         }
                         "openNavigation" -> {
@@ -252,7 +261,7 @@ class MainActivity : FlutterActivity() {
         return "這台車機無法直接連線，已打開系統藍牙設定"
     }
 
-    private fun launchableApps(): List<Map<String, String>> {
+    private fun launchableApps(): List<Map<String, Any?>> {
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val resolved = packageManager.queryIntentActivities(intent, 0)
         return resolved.mapNotNull { info ->
@@ -261,8 +270,50 @@ class MainActivity : FlutterActivity() {
                 return@mapNotNull null
             }
             val label = info.loadLabel(packageManager)?.toString() ?: packageName
-            mapOf("packageName" to packageName, "label" to label)
-        }.distinctBy { it["packageName"] }.sortedBy { it["label"] }
+            mapOf(
+                "packageName" to packageName,
+                "label" to label,
+                "iconPng" to appIconPng(packageName),
+            )
+        }.distinctBy { it["packageName"] }.sortedBy { it["label"] as? String ?: "" }
+    }
+
+    private fun appIconPng(packageName: String): ByteArray? {
+        return try {
+            val drawable = packageManager.getApplicationIcon(packageName)
+            val bitmap = if (drawable is BitmapDrawable && drawable.bitmap != null) {
+                drawable.bitmap
+            } else {
+                val width = if (drawable.intrinsicWidth > 0) drawable.intrinsicWidth else 96
+                val height = if (drawable.intrinsicHeight > 0) drawable.intrinsicHeight else 96
+                val created = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(created)
+                drawable.setBounds(0, 0, canvas.width, canvas.height)
+                drawable.draw(canvas)
+                created
+            }
+            val scaled = Bitmap.createScaledBitmap(bitmap, 96, 96, true)
+            val stream = ByteArrayOutputStream()
+            scaled.compress(Bitmap.CompressFormat.PNG, 100, stream)
+            stream.toByteArray()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun playWarningTone() {
+        try {
+            val tone = ToneGenerator(AudioManager.STREAM_MUSIC, 80)
+            tone.startTone(ToneGenerator.TONE_PROP_BEEP, 220)
+            android.os.Handler(mainLooper).postDelayed({
+                try {
+                    tone.release()
+                } catch (_: Exception) {
+                }
+            }, 400)
+        } catch (_: Exception) {
+            // Some head units cannot allocate a tone generator.
+        }
     }
 
     private fun isPackageInstalled(packageName: String): Boolean {
@@ -337,6 +388,8 @@ class MainActivity : FlutterActivity() {
                             controller.transportControls.play()
                         }
                     }
+                    "play" -> controller.transportControls.play()
+                    "pause" -> controller.transportControls.pause()
                     "next" -> controller.transportControls.skipToNext()
                     "previous" -> controller.transportControls.skipToPrevious()
                     else -> return false
@@ -348,6 +401,8 @@ class MainActivity : FlutterActivity() {
         }
         val keyCode = when (action) {
             "playPause" -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+            "play" -> KeyEvent.KEYCODE_MEDIA_PLAY
+            "pause" -> KeyEvent.KEYCODE_MEDIA_PAUSE
             "next" -> KeyEvent.KEYCODE_MEDIA_NEXT
             "previous" -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
             else -> return false

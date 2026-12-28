@@ -114,6 +114,7 @@ class NativeBridge {
             (item) => LaunchableApp(
               packageName: item['packageName'] as String? ?? '',
               label: item['label'] as String? ?? '',
+              iconPng: _iconBytes(item['iconPng']),
             ),
           )
           .where((item) => item.packageName.isNotEmpty)
@@ -243,6 +244,19 @@ class NativeBridge {
     }
   }
 
+  Future<void> playWarningTone() async {
+    if (!isAndroid) {
+      return;
+    }
+    try {
+      await _methods.invokeMethod<void>('playWarningTone');
+    } on PlatformException {
+      // A missing tone generator should not interrupt driving.
+    } on MissingPluginException {
+      // Desktop builds have no tone generator.
+    }
+  }
+
   Future<void> bringToFront() async {
     if (!isAndroid) {
       return;
@@ -252,6 +266,16 @@ class NativeBridge {
     } on PlatformException {
       // Best-effort on older head units.
     }
+  }
+
+  List<int>? _iconBytes(Object? raw) {
+    if (raw is Uint8List) {
+      return raw;
+    }
+    if (raw is List) {
+      return raw.whereType<int>().toList();
+    }
+    return null;
   }
 
   Future<List<BluetoothDeviceInfo>> _deviceList(String method) async {

@@ -7,38 +7,41 @@ import '../theme/cockpit_theme.dart';
 import 'layout_metrics.dart';
 
 class WeatherPanel extends StatelessWidget {
-  const WeatherPanel({super.key, required this.controller});
+  const WeatherPanel({super.key, required this.controller, this.embedded = false});
 
   final CockpitController controller;
+  final bool embedded;
 
   @override
   Widget build(BuildContext context) {
     final weather = controller.weather;
+    final child = weather == null
+        ? _EmptyWeather(controller: controller, embedded: embedded)
+        : _WeatherBody(controller: controller, weather: weather, embedded: embedded);
+    if (embedded) {
+      return child;
+    }
     return Container(
-      decoration: BoxDecoration(
-        color: CockpitColors.panel,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: CockpitColors.line),
-      ),
+      decoration: cockpitPanelDecoration(),
       padding: EdgeInsets.all(CockpitLayout.of(context).short ? 8 : 12),
-      child: weather == null
-          ? _EmptyWeather(controller: controller)
-          : _WeatherBody(controller: controller, weather: weather),
+      child: child,
     );
   }
 }
 
 class _EmptyWeather extends StatelessWidget {
-  const _EmptyWeather({required this.controller});
+  const _EmptyWeather({required this.controller, required this.embedded});
 
   final CockpitController controller;
+  final bool embedded;
 
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('天氣', style: TextStyle(color: CockpitColors.cyan, fontSize: 16)),
+        if (!embedded)
+          const Text('天氣', style: TextStyle(color: CockpitColors.cyan, fontSize: 16)),
         const SizedBox(height: 8),
         Expanded(
           child: Text(
@@ -53,10 +56,15 @@ class _EmptyWeather extends StatelessWidget {
 }
 
 class _WeatherBody extends StatelessWidget {
-  const _WeatherBody({required this.controller, required this.weather});
+  const _WeatherBody({
+    required this.controller,
+    required this.weather,
+    required this.embedded,
+  });
 
   final CockpitController controller;
   final WeatherSnapshot weather;
+  final bool embedded;
 
   @override
   Widget build(BuildContext context) {
@@ -66,7 +74,8 @@ class _WeatherBody extends StatelessWidget {
       children: [
         Row(
           children: [
-            const Text('天氣', style: TextStyle(color: CockpitColors.cyan, fontSize: 16)),
+            if (!embedded)
+              const Text('天氣', style: TextStyle(color: CockpitColors.cyan, fontSize: 16)),
             const Spacer(),
             Flexible(
               child: Text(
@@ -175,7 +184,7 @@ class _CityButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return SizedBox(
       width: double.infinity,
-      height: CockpitLayout.of(context).short ? 32 : 44,
+      height: 48,
       child: OutlinedButton(
         onPressed: () => _askCity(context),
         child: Text(

@@ -7,9 +7,10 @@ import '../theme/cockpit_theme.dart';
 import 'layout_metrics.dart';
 
 class MapPanel extends StatefulWidget {
-  const MapPanel({super.key, required this.controller});
+  const MapPanel({super.key, required this.controller, this.showParking = false});
 
   final CockpitController controller;
+  final bool showParking;
 
   @override
   State<MapPanel> createState() => _MapPanelState();
@@ -18,6 +19,7 @@ class MapPanel extends StatefulWidget {
 class _MapPanelState extends State<MapPanel> {
   final MapController _mapController = MapController();
   LatLng? _lastCenter;
+  bool _follow = true;
 
   CockpitController get controller => widget.controller;
 
@@ -46,6 +48,9 @@ class _MapPanelState extends State<MapPanel> {
   }
 
   void _followGps() {
+    if (!_follow) {
+      return;
+    }
     final next = _center;
     if (_lastCenter != null &&
         _lastCenter!.latitude == next.latitude &&
@@ -60,11 +65,19 @@ class _MapPanelState extends State<MapPanel> {
     }
   }
 
+  void _recenter() {
+    setState(() => _follow = true);
+    _lastCenter = null;
+    _followGps();
+  }
+
   @override
   Widget build(BuildContext context) {
     final gps = controller.gps;
     final center = _center;
     final layout = CockpitLayout.of(context);
+    final heading = controller.headingDeg;
+    final parking = controller.parkingSpot;
     return Column(
       children: [
         Row(
@@ -82,11 +95,26 @@ class _MapPanelState extends State<MapPanel> {
               ),
             ),
             SizedBox(
-              height: layout.short ? 32 : 40,
-              child: FilledButton(
-                onPressed: controller.openNavigation,
-                child: const Text('開啟導航'),
+              width: 48,
+              height: 48,
+              child: IconButton(
+                tooltip: '回到目前位置',
+                onPressed: _recenter,
+                icon: const Icon(Icons.my_location, color: CockpitColors.cyan),
               ),
+            ),
+            SizedBox(
+              height: 48,
+              child: layout.short
+                  ? IconButton(
+                      tooltip: '開啟導航',
+                      onPressed: controller.openNavigation,
+                      icon: const Icon(Icons.navigation, color: CockpitColors.cyan),
+                    )
+                  : FilledButton(
+                      onPressed: controller.openNavigation,
+                      child: const Text('開啟導航'),
+                    ),
             ),
           ],
         ),
@@ -99,12 +127,43 @@ class _MapPanelState extends State<MapPanel> {
               options: MapOptions(
                 initialCenter: center,
                 initialZoom: gps == null ? 12 : 16,
+                onPositionChanged: (camera, hasGesture) {
+                  if (hasGesture && _follow) {
+                    setState(() => _follow = false);
+                  }
+                },
               ),
               children: [
                 TileLayer(
                   urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                   userAgentPackageName: 'tw.benxiao.mazda3_cockpit',
+                  tileBuilder: (context, tileWidget, tile) {
+                    return ColorFiltered(
+                      colorFilter: const ColorFilter.matrix(<double>[
+                        -0.28, 0.02, 0.04, 0, 78,
+                        0.02, -0.24, 0.06, 0, 86,
+                        0.03, 0.05, -0.16, 0, 108,
+                        0, 0, 0, 1, 0,
+                      ]),
+                      child: tileWidget,
+                    );
+                  },
                 ),
+                if (parking != null)
+                  MarkerLayer(
+                    markers: [
+                      Marker(
+                        point: LatLng(parking.latitude, parking.longitude),
+                        width: 36,
+                        height: 36,
+                        child: const Icon(
+                          Icons.local_parking,
+                          color: CockpitColors.amber,
+                          size: 28,
+                        ),
+                      ),
+                    ],
+                  ),
                 if (gps != null)
                   MarkerLayer(
                     markers: [
@@ -112,10 +171,13 @@ class _MapPanelState extends State<MapPanel> {
                         point: LatLng(gps.latitude, gps.longitude),
                         width: 42,
                         height: 42,
-                        child: const Icon(
-                          Icons.location_on,
-                          color: CockpitColors.soulRed,
-                          size: 40,
+                        child: Transform.rotate(
+                          angle: ((heading ?? 0) * 3.1415926535) / 180,
+                          child: Icon(
+                            Icons.navigation,
+                            color: heading == null ? CockpitColors.muted : CockpitColors.soulRed,
+                            size: 34,
+                          ),
                         ),
                       ),
                     ],

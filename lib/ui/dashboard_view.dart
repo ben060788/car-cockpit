@@ -1,12 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../models/models.dart';
 import '../state/cockpit_controller.dart';
 import '../theme/cockpit_theme.dart';
+import 'home_side_panel.dart';
 import 'instruments.dart';
 import 'layout_metrics.dart';
 import 'map_panel.dart';
 import 'music_panel.dart';
-import 'weather_panel.dart';
+import 'speed_hud.dart';
 
 class DashboardView extends StatelessWidget {
   const DashboardView({super.key, required this.controller});
@@ -17,22 +19,17 @@ class DashboardView extends StatelessWidget {
   Widget build(BuildContext context) {
     final gps = controller.gps;
     final layout = CockpitLayout.of(context);
+    final useTape = controller.speedDisplayMode == SpeedDisplayMode.tape;
     return Row(
       children: [
-        if (layout.tapeWidth > 0) ...[
-          SizedBox(
-            width: layout.tapeWidth,
-            child: SpeedTape(speedKmh: gps?.speedKmh),
-          ),
-          SizedBox(width: layout.gap),
-        ],
+        SizedBox(
+          width: useTape ? layout.tapeWidth : layout.speedWidth,
+          child: SpeedHud(controller: controller),
+        ),
+        SizedBox(width: layout.gap),
         Expanded(
           child: Container(
-            decoration: BoxDecoration(
-              color: CockpitColors.panel,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: CockpitColors.line),
-            ),
+            decoration: cockpitPanelDecoration(),
             padding: EdgeInsets.all(layout.short ? 6 : 10),
             child: layout.short
                 ? Row(
@@ -50,13 +47,6 @@ class DashboardView extends StatelessWidget {
                       Expanded(child: MapPanel(controller: controller)),
                       SizedBox(height: layout.gap),
                       MusicPanel(controller: controller, compact: true),
-                      const SizedBox(height: 4),
-                      Text(
-                        gps?.speedKmh == null
-                            ? '時速：尚無 GPS 速度資料'
-                            : 'GPS 時速 ${gps!.speedKmh!.toStringAsFixed(0)} km/h',
-                        style: const TextStyle(color: CockpitColors.text, fontSize: 15),
-                      ),
                     ],
                   ),
           ),
@@ -71,7 +61,7 @@ class DashboardView extends StatelessWidget {
         SizedBox(width: layout.gap),
         SizedBox(
           width: layout.weatherWidth,
-          child: WeatherPanel(controller: controller),
+          child: HomeSidePanel(controller: controller),
         ),
       ],
     );

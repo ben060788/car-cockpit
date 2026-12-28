@@ -22,7 +22,21 @@ Future<void> _pumpAt(WidgetTester tester, Size size) async {
 
 Future<void> _openPage(WidgetTester tester, String label, {required bool short}) async {
   if (short) {
-    await tester.tap(find.byTooltip(label));
+    final target = find.byTooltip(label);
+    final nav = find.descendant(
+      of: find.byKey(const Key('side-nav')),
+      matching: find.byType(Scrollable),
+    );
+    if (target.evaluate().isEmpty) {
+      try {
+        await tester.scrollUntilVisible(target, 48, scrollable: nav);
+      } on StateError {
+        await tester.scrollUntilVisible(target, -48, scrollable: nav);
+      }
+    }
+    await tester.ensureVisible(target);
+    await tester.pump();
+    await tester.tap(target);
   } else {
     await tester.tap(find.text(label));
   }
@@ -45,7 +59,10 @@ void main() {
     await tester.pump();
     expect(find.text('CX-5'), findsOneWidget);
     expect(find.byTooltip('儀表'), findsOneWidget);
-    expect(find.text('開啟導航'), findsOneWidget);
+    expect(find.byTooltip('開啟導航'), findsOneWidget);
+    expect(find.byTooltip('回到目前位置'), findsOneWidget);
+    expect(find.text('夜間'), findsOneWidget);
+    expect(find.text('時速'), findsOneWidget);
     expect(find.byType(FlutterMap), findsOneWidget);
     expect(find.byIcon(Icons.play_circle), findsOneWidget);
     expect(find.byIcon(Icons.skip_next), findsOneWidget);
@@ -62,8 +79,36 @@ void main() {
       if (label == '設定') {
         expect(find.text('更新來源'), findsOneWidget);
         expect(find.textContaining('GitHub'), findsOneWidget);
+        await tester.scrollUntilVisible(
+          find.text('自訂速限'),
+          80,
+          scrollable: find.descendant(
+            of: find.byKey(const Key('settings-list')),
+            matching: find.byType(Scrollable),
+          ),
+        );
+        expect(find.text('時速顯示'), findsOneWidget);
+        expect(find.text('自訂速限'), findsOneWidget);
+        await tester.scrollUntilVisible(
+          find.text('記住車位'),
+          80,
+          scrollable: find.descendant(
+            of: find.byKey(const Key('settings-list')),
+            matching: find.byType(Scrollable),
+          ),
+        );
+        expect(find.text('記住車位'), findsOneWidget);
       }
     }
+
+    await tester.tap(find.text('夜間'));
+    await tester.pump();
+    expect(find.text('夜間模式'), findsOneWidget);
+    expect(find.text('離開夜間'), findsOneWidget);
+    await tester.tap(find.text('離開夜間'));
+    await tester.pump();
+    expect(find.text('夜間'), findsOneWidget);
+    expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));
@@ -125,6 +170,7 @@ void main() {
     expect(find.text('MAZDA3'), findsOneWidget);
     expect(find.text('儀表'), findsOneWidget);
     expect(find.text('開啟導航'), findsOneWidget);
+    expect(find.text('夜間'), findsOneWidget);
     expect(find.byType(FlutterMap), findsOneWidget);
     expect(find.byIcon(Icons.play_circle), findsOneWidget);
     expect(find.textContaining('Brave'), findsWidgets);
@@ -140,6 +186,21 @@ void main() {
         expect(find.textContaining('GitHub'), findsOneWidget);
       }
     }
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('taller head-unit dashboard keeps map, music, and altitude', (tester) async {
+    await _pumpAt(tester, const Size(1280, 480));
+
+    expect(find.text('MAZDA3'), findsOneWidget);
+    expect(find.byType(FlutterMap), findsOneWidget);
+    expect(find.byIcon(Icons.play_circle), findsOneWidget);
+    expect(find.text('天氣'), findsOneWidget);
+    expect(find.byType(AltitudeTape), findsOneWidget);
+    expect(find.text('夜間'), findsOneWidget);
+    expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));

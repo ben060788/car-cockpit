@@ -35,3 +35,28 @@ ThemeData buildCockpitTheme() {
     useMaterial3: true,
   );
 }
+
+BoxDecoration cockpitPanelDecoration({double radius = 18}) {
+  return BoxDecoration(
+    borderRadius: BorderRadius.circular(radius),
+    border: Border.all(color: CockpitColors.line),
+    gradient: const LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: [Color(0xFF17304A), Color(0xFF0C1B2C)],
+    ),
+    boxShadow: const [
+      BoxShadow(
+        color: Color(0x66000000),
+        blurRadius: 10,
+        offset: Offset(0, 3),
+      ),
+      BoxShadow(
+        color: Color(0x33FFFFFF),
+        blurRadius: 0,
+        offset: Offset(0, 1),
+        spreadRadius: -1,
+      ),
+    ],
+  );
+}
