@@ -18,6 +18,7 @@ class CockpitLayout {
   double get dockHeight => short ? 50 : 84;
   double get navWidth => short ? 54 : (compact ? 72 : 84);
   double get tapeWidth => short ? 0 : (compact ? 68 : 92);
+  double get altitudeWidth => short ? 80 : tapeWidth;
   double get weatherWidth => short ? 156 : (compact ? 200 : 250);
   double get navIconSize => short ? 18 : 24;
   double get navLabelSize => short ? 10 : 14;

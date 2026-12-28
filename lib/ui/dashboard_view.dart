@@ -61,13 +61,13 @@ class DashboardView extends StatelessWidget {
                   ),
           ),
         ),
-        if (layout.tapeWidth > 0) ...[
-          SizedBox(width: layout.gap),
-          SizedBox(
-            width: layout.tapeWidth,
-            child: AltitudeTape(altitudeM: gps?.altitudeM),
-          ),
-        ],
+        SizedBox(width: layout.gap),
+        SizedBox(
+          width: layout.altitudeWidth,
+          child: layout.short
+              ? AltitudeReadout(altitudeM: gps?.altitudeM)
+              : AltitudeTape(altitudeM: gps?.altitudeM),
+        ),
         SizedBox(width: layout.gap),
         SizedBox(
           width: layout.weatherWidth,

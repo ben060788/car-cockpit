@@ -2,6 +2,11 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mazda3_cockpit/main.dart';
+import 'package:mazda3_cockpit/models/models.dart';
+import 'package:mazda3_cockpit/state/cockpit_controller.dart';
+import 'package:mazda3_cockpit/theme/cockpit_theme.dart';
+import 'package:mazda3_cockpit/ui/cockpit_shell.dart';
+import 'package:mazda3_cockpit/ui/instruments.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Future<void> _pumpAt(WidgetTester tester, Size size) async {
@@ -47,6 +52,9 @@ void main() {
     expect(find.byIcon(Icons.skip_previous), findsOneWidget);
     expect(find.textContaining('Brave'), findsWidgets);
     expect(find.text('天氣'), findsOneWidget);
+    expect(find.byType(AltitudeReadout), findsOneWidget);
+    expect(find.text('高度'), findsOneWidget);
+    expect(find.text('無高度資料'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     for (final label in ['導航', '音樂', '影片', '油耗', '藍牙', '設定', '儀表']) {
@@ -56,6 +64,56 @@ void main() {
         expect(find.textContaining('GitHub'), findsOneWidget);
       }
     }
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('short landscape dashboard shows GPS altitude in meters', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(780, 360);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = CockpitController();
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildCockpitTheme(),
+        home: CockpitShell(controller: controller),
+      ),
+    );
+    await tester.pump();
+    controller.gps = GpsFix(
+      latitude: 25.0330,
+      longitude: 121.5654,
+      timestamp: DateTime.utc(2026, 12, 28, 10),
+      speedMps: 0,
+      altitudeM: 18,
+      accuracyM: 5,
+    );
+    controller.notifyListeners();
+    await tester.pump();
+
+    expect(find.byType(AltitudeReadout), findsOneWidget);
+    expect(
+      find.descendant(of: find.byType(AltitudeReadout), matching: find.text('高度')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: find.byType(AltitudeReadout), matching: find.text('18')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: find.byType(AltitudeReadout), matching: find.text('公尺')),
+      findsOneWidget,
+    );
+    expect(find.text('無高度資料'), findsNothing);
+    expect(find.byType(FlutterMap), findsOneWidget);
+    expect(find.text('天氣'), findsOneWidget);
+    expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));
@@ -71,6 +129,8 @@ void main() {
     expect(find.byIcon(Icons.play_circle), findsOneWidget);
     expect(find.textContaining('Brave'), findsWidgets);
     expect(find.text('天氣'), findsOneWidget);
+    expect(find.byType(AltitudeTape), findsOneWidget);
+    expect(find.bySemanticsLabel('無高度資料'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     for (final label in ['導航', '音樂', '影片', '油耗', '藍牙', '設定', '儀表']) {

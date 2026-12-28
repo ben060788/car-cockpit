@@ -6,6 +6,17 @@ import 'package:permission_handler/permission_handler.dart';
 
 import '../models/models.dart';
 
+/// GPS altitude in meters, or null when the platform did not report one.
+///
+/// Geolocator fills a missing altitude with `0.0`. That placeholder is not a
+/// sea-level reading, so callers must use [Position.hasAltitude].
+double? reportedAltitudeMeters(Position position) {
+  if (!position.hasAltitude || !position.altitude.isFinite) {
+    return null;
+  }
+  return position.altitude;
+}
+
 class LocationService {
   StreamSubscription<Position>? _subscription;
   final _controller = StreamController<GpsFix>.broadcast();
@@ -129,7 +140,7 @@ class LocationService {
       timestamp: position.timestamp,
       speedMps: position.speed >= 0 ? position.speed : null,
       headingDeg: position.heading >= 0 ? position.heading : null,
-      altitudeM: position.altitude.isFinite ? position.altitude : null,
+      altitudeM: reportedAltitudeMeters(position),
       accuracyM: position.accuracy >= 0 ? position.accuracy : null,
     );
     lastFix = fix;

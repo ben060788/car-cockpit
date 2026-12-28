@@ -30,17 +30,95 @@ class AltitudeTape extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return CustomPaint(
-      painter: _TapePainter(
-        value: altitudeM,
-        maxValue: 4000,
-        unit: 'm',
-        label: '高度',
-        missingText: '無高度資料',
+    return Semantics(
+      label: altitudeSemanticsLabel(altitudeM),
+      child: CustomPaint(
+        painter: _TapePainter(
+          value: altitudeM,
+          maxValue: 4000,
+          unit: '公尺',
+          label: '高度',
+          missingText: '無高度資料',
+        ),
+        child: const SizedBox.expand(),
       ),
-      child: const SizedBox.expand(),
     );
   }
+}
+
+class AltitudeReadout extends StatelessWidget {
+  const AltitudeReadout({super.key, required this.altitudeM});
+
+  final double? altitudeM;
+
+  @override
+  Widget build(BuildContext context) {
+    final altitude = altitudeM;
+    return Semantics(
+      label: altitudeSemanticsLabel(altitude),
+      child: Container(
+        decoration: BoxDecoration(
+          color: const Color(0xCC0B1A2B),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: CockpitColors.line, width: 2),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+        child: Column(
+          children: [
+            const Text(
+              '高度',
+              style: TextStyle(
+                color: CockpitColors.cyan,
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const Spacer(),
+            if (altitude == null)
+              const Text(
+                '無高度資料',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: CockpitColors.muted,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              )
+            else ...[
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  altitude.round().toString(),
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 28,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 2),
+              const Text(
+                '公尺',
+                style: TextStyle(
+                  color: CockpitColors.amber,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+            const Spacer(),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+String altitudeSemanticsLabel(double? altitudeM) {
+  if (altitudeM == null) {
+    return '無高度資料';
+  }
+  return '高度 ${altitudeM.round()} 公尺';
 }
 
 class CompassDial extends StatelessWidget {
