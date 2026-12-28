@@ -240,10 +240,10 @@ class SettingsPage extends StatelessWidget {
             ),
           ),
           ListTile(
-            title: const Text('更新網址'),
+            title: const Text('更新來源'),
             subtitle: Text(
               controller.updateManifestUrl.isEmpty
-                  ? '尚未設定。設定後，開啟 App 會自動檢查更新。'
+                  ? 'GitHub：dxcncccteam/mazda3-cockpit 的最新 Release'
                   : controller.updateManifestUrl,
             ),
             trailing: FilledButton(
@@ -367,12 +367,12 @@ Future<void> _editUpdateUrl(
     builder: (context) {
       return AlertDialog(
         backgroundColor: CockpitColors.panel,
-        title: const Text('更新網址'),
+        title: const Text('更新來源'),
         content: TextField(
           controller: textController,
           autofocus: true,
           decoration: const InputDecoration(
-            hintText: 'https://example.com/mazda3-update.json',
+            hintText: '留空則檢查 GitHub 最新 Release',
           ),
         ),
         actions: [

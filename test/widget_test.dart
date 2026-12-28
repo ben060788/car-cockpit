@@ -51,6 +51,10 @@ void main() {
 
     for (final label in ['導航', '音樂', '影片', '油耗', '藍牙', '設定', '儀表']) {
       await _openPage(tester, label, short: true);
+      if (label == '設定') {
+        expect(find.text('更新來源'), findsOneWidget);
+        expect(find.textContaining('GitHub'), findsOneWidget);
+      }
     }
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -71,6 +75,10 @@ void main() {
 
     for (final label in ['導航', '音樂', '影片', '油耗', '藍牙', '設定', '儀表']) {
       await _openPage(tester, label, short: false);
+      if (label == '設定') {
+        expect(find.text('更新來源'), findsOneWidget);
+        expect(find.textContaining('GitHub'), findsOneWidget);
+      }
     }
 
     await tester.pumpWidget(const SizedBox.shrink());

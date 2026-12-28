@@ -24,16 +24,27 @@
    - 沒有這項權限時，仍可用播放控制鍵，但不會顯示曲名
 6. 若車機有藍牙，也請確認系統藍牙已開啟。
 7. 若要覆蓋安裝新版，請直接安裝較新的 APK，不要先解除安裝，以免清掉油耗紀錄與 PIN。
-8. 若要之後自動檢查更新：
-   - 把新的 APK 和一份更新說明放到車機連得上的網址
-   - 更新說明格式見 `update-manifest.example.json`，內容需包含 `versionCode`、`versionName`、`apkUrl`
-   - 在 App 的「設定 → 更新網址」填入這份說明的網址
-   - 之後開啟 App 會檢查更新。若有新版，會下載並打開系統安裝畫面
+8. 開啟 App 時會檢查 GitHub 儲存庫 `dxcncccteam/mazda3-cockpit` 的最新 Release。
+   - Release 需附上 `mazda3-cockpit.apk` 與 `update.json`
+   - `update.json` 格式見 `update-manifest.example.json`，`versionCode` 必須比車機上的版本大
+   - 若有新版，App 會下載 APK，並確認 application ID 與簽章相同後，打開系統安裝畫面
    - Android 不允許一般 App 在未確認的情況下自行安裝，所以仍需在系統畫面按一次確認
    - 第一次使用時，若系統要求，請允許「馬自達3座艙」安裝未知應用
    - 新 APK 必須使用同一個 application ID 與同一把簽章金鑰，才能覆蓋安裝並保留資料
+   - 這個儲存庫必須是公開的，車機才能在沒有 GitHub 登入的情況下下載 Release
+   - 目前車機若還是 1.2.0，需要先手動安裝一次會檢查 GitHub 的版本，之後才能自動抓 Release
 
 若安裝失敗，請確認車機是 ARM 處理器，且 Android 版本至少為 7.0。
+
+## 發佈 GitHub 更新
+
+1. 使用同一個 application ID `tw.benxiao.mazda3_cockpit` 與同一把簽章金鑰建立新的 APK。
+2. 提高 `pubspec.yaml` 的版本，例如 `1.2.2+6`。`+` 後面的數字就是 `versionCode`，必須比上一版大。
+3. 在公開儲存庫 `dxcncccteam/mazda3-cockpit` 建立 Release，標籤例如 `v1.2.2`。
+4. 附上兩個檔案：
+   - `mazda3-cockpit.apk`
+   - `update.json`，內容包含 `versionCode`、`versionName`、`apkUrl`
+5. 不要把簽章金鑰或 `android/key.properties` 放到 GitHub。
 
 ## 主要功能
 
@@ -46,7 +57,7 @@
 - **影片**：可接收手機傳來的連結，或在車機直接輸入。預設用 Brave 開啟。
 - **油耗**：手動記錄加油，計算 km/L 與 L/100km。
 - **車型名稱**：點左上角名稱，或到設定修改。
-- **更新**：在設定填入更新網址後，開啟 App 會檢查是否有較新版本。
+- **更新**：開啟 App 會檢查 GitHub 最新 Release。若有較新的已簽署 APK，會下載並打開系統安裝畫面。
 
 ## 從手機傳送連結到車機
 

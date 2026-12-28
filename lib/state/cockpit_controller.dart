@@ -457,15 +457,6 @@ class CockpitController extends ChangeNotifier {
     if (!storesReady) {
       return;
     }
-    final manifestUrl = settings.updateManifestUrl;
-    if (manifestUrl.isEmpty) {
-      updateStatus = '尚未設定更新網址';
-      if (userInitiated) {
-        banner = '請先在設定輸入更新網址';
-      }
-      notifyListeners();
-      return;
-    }
     if (updateBusy) {
       return;
     }
@@ -473,7 +464,9 @@ class CockpitController extends ChangeNotifier {
     updateStatus = '正在檢查更新';
     notifyListeners();
     try {
-      final manifest = await updateService.fetchManifest(manifestUrl);
+      final manifest = await updateService.fetchLatest(
+        overrideUrl: settings.updateManifestUrl,
+      );
       if (manifest.versionCode <= versionCode) {
         updateStatus = '已是最新版本 $versionName';
         if (userInitiated) {
@@ -482,6 +475,10 @@ class CockpitController extends ChangeNotifier {
         return;
       }
       updateStatus = '發現新版本 ${manifest.versionName}';
+      if (!native.isAndroid || versionCode <= 0) {
+        banner = '發現新版本 ${manifest.versionName}，請在 Android 車機上更新';
+        return;
+      }
       if (safety.isMoving) {
         banner = '發現新版本 ${manifest.versionName}，請停車後再更新';
         return;
