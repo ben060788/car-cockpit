@@ -39,8 +39,8 @@
 ## 發佈 GitHub 更新
 
 1. 使用同一個 application ID `tw.benxiao.mazda3_cockpit` 與同一把簽章金鑰建立新的 APK。
-2. 提高 `pubspec.yaml` 的版本，例如 `1.2.4+8`。`+` 後面的數字就是 `versionCode`，必須比上一版大。
-3. 在公開儲存庫 `ben060788/car-cockpit` 建立 Release，標籤例如 `v1.2.4`。
+2. 提高 `pubspec.yaml` 的版本，例如 `1.2.5+9`。`+` 後面的數字就是 `versionCode`，必須比上一版大。
+3. 在公開儲存庫 `ben060788/car-cockpit` 建立 Release，標籤例如 `v1.2.5`。
 4. 附上兩個檔案：
    - `mazda3-cockpit.apk`
    - `update.json`，內容包含 `versionCode`、`versionName`、`apkUrl`
