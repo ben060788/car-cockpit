@@ -27,12 +27,12 @@ void main() {
         {
           'name': 'other.apk',
           'browser_download_url':
-              'https://github.com/dxcncccteam/mazda3-cockpit/releases/download/v1.2.1/other.apk',
+              'https://github.com/ben060788/mazda3-cockpit/releases/download/v1.2.1/other.apk',
         },
         {
           'name': 'mazda3-cockpit.apk',
           'browser_download_url':
-              'https://github.com/dxcncccteam/mazda3-cockpit/releases/download/v1.2.1/mazda3-cockpit.apk',
+              'https://github.com/ben060788/mazda3-cockpit/releases/download/v1.2.1/mazda3-cockpit.apk',
         },
       ],
     });
@@ -49,7 +49,7 @@ void main() {
         {
           'name': 'mazda3-cockpit.apk',
           'browser_download_url':
-              'https://github.com/dxcncccteam/mazda3-cockpit/releases/download/v1.2.1/mazda3-cockpit.apk',
+              'https://github.com/ben060788/mazda3-cockpit/releases/download/v1.2.1/mazda3-cockpit.apk',
         },
       ],
     });
@@ -69,12 +69,12 @@ void main() {
               {
                 'name': 'update.json',
                 'browser_download_url':
-                    'https://github.com/dxcncccteam/mazda3-cockpit/releases/download/v1.2.1/update.json',
+                    'https://github.com/ben060788/mazda3-cockpit/releases/download/v1.2.1/update.json',
               },
               {
                 'name': 'mazda3-cockpit.apk',
                 'browser_download_url':
-                    'https://github.com/dxcncccteam/mazda3-cockpit/releases/download/v1.2.1/mazda3-cockpit.apk',
+                    'https://github.com/ben060788/mazda3-cockpit/releases/download/v1.2.1/mazda3-cockpit.apk',
               },
             ],
           }),
@@ -87,7 +87,7 @@ void main() {
             'versionCode': 5,
             'versionName': '1.2.1',
             'apkUrl':
-                'https://github.com/dxcncccteam/mazda3-cockpit/releases/download/v1.2.1/mazda3-cockpit.apk',
+                'https://github.com/ben060788/mazda3-cockpit/releases/download/v1.2.1/mazda3-cockpit.apk',
           }),
           200,
         );
