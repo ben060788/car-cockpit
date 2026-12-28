@@ -205,6 +205,33 @@ class NativeBridge {
     }
   }
 
+  Future<Map<String, dynamic>> appVersionInfo() async {
+    if (!isAndroid) {
+      return {'versionCode': 0, 'versionName': 'desktop'};
+    }
+    try {
+      final result = await _methods.invokeMethod<Map<dynamic, dynamic>>('appVersionInfo');
+      return Map<String, dynamic>.from(result ?? const {});
+    } on MissingPluginException {
+      return {'versionCode': 0, 'versionName': ''};
+    }
+  }
+
+  Future<Map<String, dynamic>> verifyAndInstallApk(String path) async {
+    if (!isAndroid) {
+      return {'ok': false, 'message': '只有 Android 車機可以安裝更新'};
+    }
+    try {
+      final result = await _methods.invokeMethod<Map<dynamic, dynamic>>(
+        'verifyAndInstallApk',
+        {'path': path},
+      );
+      return Map<String, dynamic>.from(result ?? const {});
+    } on PlatformException catch (error) {
+      return {'ok': false, 'message': error.message ?? '無法開啟安裝畫面'};
+    }
+  }
+
   Future<void> openNotificationAccessSettings() async {
     if (!isAndroid) {
       return;

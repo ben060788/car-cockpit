@@ -16,6 +16,9 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import androidx.core.content.FileProvider
+import java.io.File
+import java.security.MessageDigest
 import android.view.KeyEvent
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
@@ -100,6 +103,16 @@ class MainActivity : FlutterActivity() {
                         "openNotificationAccessSettings" -> {
                             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
                             result.success(null)
+                        }
+                        "appVersionInfo" -> result.success(appVersionInfo())
+                        "canInstallPackages" -> result.success(canInstallPackages())
+                        "openInstallPermissionSettings" -> {
+                            openInstallPermissionSettings()
+                            result.success(null)
+                        }
+                        "verifyAndInstallApk" -> {
+                            val path = call.argument<String>("path") ?: ""
+                            result.success(verifyAndInstallApk(path))
                         }
                         else -> result.notImplemented()
                     }
@@ -343,6 +356,99 @@ class MainActivity : FlutterActivity() {
         audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
         audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
         return true
+    }
+
+    private fun appVersionInfo(): Map<String, Any> {
+        val info = packageManager.getPackageInfo(packageName, 0)
+        val versionCode = if (Build.VERSION.SDK_INT >= 28) {
+            info.longVersionCode.toInt()
+        } else {
+            @Suppress("DEPRECATION")
+            info.versionCode
+        }
+        return mapOf(
+            "versionCode" to versionCode,
+            "versionName" to (info.versionName ?: ""),
+        )
+    }
+
+    private fun canInstallPackages(): Boolean {
+        return if (Build.VERSION.SDK_INT >= 26) {
+            packageManager.canRequestPackageInstalls()
+        } else {
+            true
+        }
+    }
+
+    private fun openInstallPermissionSettings() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:$packageName"),
+            )
+            startActivity(intent)
+        }
+    }
+
+    private fun verifyAndInstallApk(path: String): Map<String, Any?> {
+        val file = File(path)
+        if (!file.exists()) {
+            return mapOf("ok" to false, "message" to "找不到下載的更新檔")
+        }
+        val archive = packageManager.getPackageArchiveInfo(path, signingFlags())
+            ?: return mapOf("ok" to false, "message" to "更新檔不是有效的 APK")
+        archive.applicationInfo?.sourceDir = path
+        archive.applicationInfo?.publicSourceDir = path
+        if (archive.packageName != packageName) {
+            return mapOf("ok" to false, "message" to "更新檔的應用程式識別碼不符")
+        }
+        val archiveCode = if (Build.VERSION.SDK_INT >= 28) {
+            archive.longVersionCode.toInt()
+        } else {
+            @Suppress("DEPRECATION")
+            archive.versionCode
+        }
+        val current = appVersionInfo()["versionCode"] as Int
+        if (archiveCode <= current) {
+            return mapOf("ok" to false, "message" to "下載的版本沒有比較新")
+        }
+        val currentInfo = packageManager.getPackageInfo(packageName, signingFlags())
+        if (signingSha256(archive) != signingSha256(currentInfo)) {
+            return mapOf("ok" to false, "message" to "更新檔簽章與目前安裝的版本不同")
+        }
+        if (!canInstallPackages()) {
+            openInstallPermissionSettings()
+            return mapOf("ok" to false, "message" to "請先允許這個 App 安裝更新，然後再檢查一次")
+        }
+        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        startActivity(intent)
+        return mapOf("ok" to true, "message" to "請在系統畫面確認安裝更新")
+    }
+
+    private fun signingFlags(): Int {
+        return if (Build.VERSION.SDK_INT >= 28) {
+            PackageManager.GET_SIGNING_CERTIFICATES
+        } else {
+            @Suppress("DEPRECATION")
+            PackageManager.GET_SIGNATURES
+        }
+    }
+
+    private fun signingSha256(info: android.content.pm.PackageInfo): String? {
+        val signatures = if (Build.VERSION.SDK_INT >= 28) {
+            info.signingInfo?.apkContentsSigners
+        } else {
+            @Suppress("DEPRECATION")
+            info.signatures
+        }
+        val first = signatures?.firstOrNull() ?: return null
+        val digest = MessageDigest.getInstance("SHA-256").digest(first.toByteArray())
+        return digest.joinToString("") { byte -> "%02x".format(byte) }
     }
 
     private fun bringToFront() {

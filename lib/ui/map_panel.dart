@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../state/cockpit_controller.dart';
 import '../theme/cockpit_theme.dart';
+import 'layout_metrics.dart';
 
 class MapPanel extends StatefulWidget {
   const MapPanel({super.key, required this.controller});
@@ -63,20 +64,25 @@ class _MapPanelState extends State<MapPanel> {
   Widget build(BuildContext context) {
     final gps = controller.gps;
     final center = _center;
+    final layout = CockpitLayout.of(context);
     return Column(
       children: [
         Row(
           children: [
-            Text(
-              gps == null ? '地圖：尚無 GPS，先顯示備援城市' : '地圖：目前位置',
-              style: TextStyle(
-                color: gps == null ? CockpitColors.warn : CockpitColors.good,
-                fontWeight: FontWeight.w700,
+            Expanded(
+              child: Text(
+                gps == null ? '地圖：尚無 GPS' : '地圖：目前位置',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: gps == null ? CockpitColors.warn : CockpitColors.good,
+                  fontWeight: FontWeight.w700,
+                  fontSize: layout.short ? 12 : 14,
+                ),
               ),
             ),
-            const Spacer(),
             SizedBox(
-              height: 40,
+              height: layout.short ? 32 : 40,
               child: FilledButton(
                 onPressed: controller.openNavigation,
                 child: const Text('開啟導航'),
@@ -84,7 +90,7 @@ class _MapPanelState extends State<MapPanel> {
             ),
           ],
         ),
-        const SizedBox(height: 6),
+        SizedBox(height: layout.short ? 4 : 6),
         Expanded(
           child: ClipRRect(
             borderRadius: BorderRadius.circular(14),

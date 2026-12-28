@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/models.dart';
 import '../state/cockpit_controller.dart';
 import '../theme/cockpit_theme.dart';
+import 'layout_metrics.dart';
 import 'map_panel.dart';
 import 'music_panel.dart';
 
@@ -20,12 +21,10 @@ class BluetoothPage extends StatelessWidget {
           onPressed: controller.refreshBluetooth,
           child: const Text('重新整理'),
         ),
-        const SizedBox(width: 8),
         FilledButton(
           onPressed: controller.scanning ? controller.stopScan : controller.startScan,
           child: Text(controller.scanning ? '停止搜尋' : '搜尋附近裝置'),
         ),
-        const SizedBox(width: 8),
         OutlinedButton(
           onPressed: controller.native.openBluetoothSettings,
           child: const Text('系統藍牙設定'),
@@ -44,7 +43,9 @@ class BluetoothPage extends StatelessWidget {
           const SizedBox(height: 8),
           const Text('已配對裝置', style: TextStyle(color: CockpitColors.cyan, fontSize: 16)),
           Expanded(
-            child: ListView(
+            child: Material(
+              color: Colors.transparent,
+              child: ListView(
               children: [
                 if (controller.bonded.isEmpty)
                   const ListTile(title: Text('目前沒有已配對裝置')),
@@ -63,6 +64,7 @@ class BluetoothPage extends StatelessWidget {
                       onConnect: () => controller.connect(device.address),
                     )),
               ],
+              ),
             ),
           ),
         ],
@@ -119,30 +121,36 @@ class NavigationPage extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(controller.gpsStatus, style: const TextStyle(fontSize: 18)),
           Text(
             gps == null
-                ? '目前沒有定位資料'
+                ? controller.gpsStatus
                 : '緯度 ${gps.latitude.toStringAsFixed(5)}   經度 ${gps.longitude.toStringAsFixed(5)}',
-            style: const TextStyle(fontSize: 16),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 14),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           Expanded(child: MapPanel(controller: controller)),
-          const SizedBox(height: 8),
-          if (maps.isEmpty)
-            const Text('這台裝置沒有偵測到其他地圖應用，仍可用「開啟導航」', style: TextStyle(color: CockpitColors.muted)),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: maps
-                .map(
-                  (app) => FilledButton(
-                    onPressed: () => controller.launchApp(app.packageName),
-                    child: Text(app.label),
-                  ),
-                )
-                .toList(),
-          ),
+          if (maps.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            SizedBox(
+              height: 40,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                children: maps
+                    .map(
+                      (app) => Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: FilledButton(
+                          onPressed: () => controller.launchApp(app.packageName),
+                          child: Text(app.label),
+                        ),
+                      ),
+                    )
+                    .toList(),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -174,17 +182,16 @@ class MusicPage extends StatelessWidget {
           child: const Text('藍牙連線'),
         ),
       ],
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: ListView(
         children: [
           MusicPanel(controller: controller),
           const SizedBox(height: 8),
-          Text(controller.bluetoothMessage, style: const TextStyle(fontSize: 18)),
-          const SizedBox(height: 12),
+          Text(controller.bluetoothMessage, style: const TextStyle(fontSize: 16)),
+          const SizedBox(height: 8),
           const Text('已安裝的音樂應用', style: TextStyle(color: CockpitColors.cyan)),
           const SizedBox(height: 8),
           if (musicApps.isEmpty)
-            const Text('這台車機沒有偵測到音樂應用', style: TextStyle(color: CockpitColors.muted)),
+            const Text('這台裝置沒有偵測到音樂應用', style: TextStyle(color: CockpitColors.muted)),
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -212,8 +219,48 @@ class SettingsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return _Panel(
       title: '設定',
-      child: ListView(
+      child: Material(
+        color: Colors.transparent,
+        child: ListView(
         children: [
+          ListTile(
+            title: const Text('車型名稱'),
+            subtitle: Text(controller.vehicleName),
+            trailing: FilledButton(
+              onPressed: () => _editVehicleName(context, controller),
+              child: const Text('修改'),
+            ),
+          ),
+          ListTile(
+            title: const Text('目前版本'),
+            subtitle: Text(
+              controller.versionName.isEmpty
+                  ? '未知'
+                  : '${controller.versionName}（${controller.versionCode}）',
+            ),
+          ),
+          ListTile(
+            title: const Text('更新網址'),
+            subtitle: Text(
+              controller.updateManifestUrl.isEmpty
+                  ? '尚未設定。設定後，開啟 App 會自動檢查更新。'
+                  : controller.updateManifestUrl,
+            ),
+            trailing: FilledButton(
+              onPressed: () => _editUpdateUrl(context, controller),
+              child: const Text('設定'),
+            ),
+          ),
+          ListTile(
+            title: const Text('檢查更新'),
+            subtitle: Text(controller.updateStatus),
+            trailing: FilledButton(
+              onPressed: controller.updateBusy
+                  ? null
+                  : () => controller.checkForUpdate(userInitiated: true),
+              child: const Text('立即檢查'),
+            ),
+          ),
           ListTile(
             title: const Text('車機系統'),
             subtitle: Text(
@@ -272,8 +319,74 @@ class SettingsPage extends StatelessWidget {
             subtitle: Text('時速達到 5 km/h 時會暫停並隱藏影片。若沒有 GPS，需先確認已停車。'),
           ),
         ],
+        ),
       ),
     );
+  }
+}
+
+Future<void> _editVehicleName(
+  BuildContext context,
+  CockpitController controller,
+) async {
+  final textController = TextEditingController(text: controller.vehicleName);
+  final result = await showDialog<String>(
+    context: context,
+    builder: (context) {
+      return AlertDialog(
+        backgroundColor: CockpitColors.panel,
+        title: const Text('輸入車型'),
+        content: TextField(
+          controller: textController,
+          autofocus: true,
+          maxLength: 16,
+          decoration: const InputDecoration(hintText: '例如：MAZDA3、CX-5'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
+          TextButton(
+            onPressed: () => Navigator.pop(context, textController.text),
+            child: const Text('儲存'),
+          ),
+        ],
+      );
+    },
+  );
+  if (result != null) {
+    await controller.setVehicleName(result);
+  }
+}
+
+Future<void> _editUpdateUrl(
+  BuildContext context,
+  CockpitController controller,
+) async {
+  final textController = TextEditingController(text: controller.updateManifestUrl);
+  final result = await showDialog<String>(
+    context: context,
+    builder: (context) {
+      return AlertDialog(
+        backgroundColor: CockpitColors.panel,
+        title: const Text('更新網址'),
+        content: TextField(
+          controller: textController,
+          autofocus: true,
+          decoration: const InputDecoration(
+            hintText: 'https://example.com/mazda3-update.json',
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
+          TextButton(
+            onPressed: () => Navigator.pop(context, textController.text),
+            child: const Text('儲存'),
+          ),
+        ],
+      );
+    },
+  );
+  if (result != null) {
+    await controller.setUpdateManifestUrl(result);
   }
 }
 
@@ -286,24 +399,39 @@ class _Panel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final layout = CockpitLayout.of(context);
     return Container(
       decoration: BoxDecoration(
         color: CockpitColors.panel,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: CockpitColors.line),
       ),
-      padding: const EdgeInsets.all(12),
+      padding: EdgeInsets.all(layout.short ? 8 : 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Text(title, style: const TextStyle(color: CockpitColors.cyan, fontSize: 22)),
-              const Spacer(),
-              ...actions,
+              Text(
+                title,
+                style: TextStyle(
+                  color: CockpitColors.cyan,
+                  fontSize: layout.short ? 16 : 22,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(children: actions),
+                  ),
+                ),
+              ),
             ],
           ),
-          const SizedBox(height: 8),
+          SizedBox(height: layout.short ? 4 : 8),
           Expanded(child: child),
         ],
       ),

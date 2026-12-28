@@ -4,6 +4,7 @@ import '../fuel/fuel_calculator.dart';
 import '../models/models.dart';
 import '../state/cockpit_controller.dart';
 import '../theme/cockpit_theme.dart';
+import 'layout_metrics.dart';
 
 class FuelPage extends StatelessWidget {
   const FuelPage({super.key, required this.controller});
@@ -13,21 +14,28 @@ class FuelPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final summary = controller.fuelSummary;
+    final layout = CockpitLayout.of(context);
     return Container(
       decoration: BoxDecoration(
         color: CockpitColors.panel,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: CockpitColors.line),
       ),
-      padding: const EdgeInsets.all(12),
+      padding: EdgeInsets.all(layout.short ? 8 : 12),
       child: Column(
         children: [
           Row(
             children: [
-              const Text('油耗紀錄', style: TextStyle(color: CockpitColors.cyan, fontSize: 22)),
+              Text(
+                '油耗紀錄',
+                style: TextStyle(
+                  color: CockpitColors.cyan,
+                  fontSize: layout.short ? 16 : 22,
+                ),
+              ),
               const Spacer(),
               SizedBox(
-                height: 48,
+                height: layout.short ? 36 : 48,
                 child: FilledButton(
                   onPressed: () => _edit(context, null),
                   child: const Text('新增加油'),
@@ -35,32 +43,35 @@ class FuelPage extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              _Stat(
-                label: '平均油耗',
-                value: summary.averageKmPerLiter == null
-                    ? '尚無完整加油區間'
-                    : '${summary.averageKmPerLiter!.toStringAsFixed(1)} km/L',
-              ),
-              _Stat(
-                label: '平均油耗',
-                value: summary.averageLitersPer100Km == null
-                    ? '—'
-                    : '${summary.averageLitersPer100Km!.toStringAsFixed(1)} L/100km',
-              ),
-              _Stat(
-                label: '累計油資',
-                value: 'NT\$ ${summary.totalCostTwd.toStringAsFixed(0)}',
-              ),
-              _Stat(
-                label: '每公里油資',
-                value: summary.costPerKm == null
-                    ? '—'
-                    : 'NT\$ ${summary.costPerKm!.toStringAsFixed(2)}',
-              ),
-            ],
+          SizedBox(height: layout.short ? 4 : 8),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _Stat(
+                  label: '平均油耗',
+                  value: summary.averageKmPerLiter == null
+                      ? '尚無完整加油區間'
+                      : '${summary.averageKmPerLiter!.toStringAsFixed(1)} km/L',
+                ),
+                _Stat(
+                  label: '平均油耗',
+                  value: summary.averageLitersPer100Km == null
+                      ? '—'
+                      : '${summary.averageLitersPer100Km!.toStringAsFixed(1)} L/100km',
+                ),
+                _Stat(
+                  label: '累計油資',
+                  value: 'NT\$ ${summary.totalCostTwd.toStringAsFixed(0)}',
+                ),
+                _Stat(
+                  label: '每公里油資',
+                  value: summary.costPerKm == null
+                      ? '—'
+                      : 'NT\$ ${summary.costPerKm!.toStringAsFixed(2)}',
+                ),
+              ],
+            ),
           ),
           if (summary.hasOpenInterval)
             Padding(
@@ -160,22 +171,26 @@ class _Stat extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Expanded(
-      child: Container(
-        margin: const EdgeInsets.only(right: 8),
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: CockpitColors.panelAlt,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(label, style: const TextStyle(color: CockpitColors.muted, fontSize: 13)),
-            const SizedBox(height: 4),
-            Text(value, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-          ],
-        ),
+    return Container(
+      width: 150,
+      margin: const EdgeInsets.only(right: 8),
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        color: CockpitColors.panelAlt,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: const TextStyle(color: CockpitColors.muted, fontSize: 12)),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+          ),
+        ],
       ),
     );
   }

@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -14,6 +16,7 @@ import '../services/location_service.dart';
 import '../services/native_bridge.dart';
 import '../services/sensor_service.dart';
 import '../services/settings_store.dart';
+import '../services/update_service.dart';
 import '../services/weather_service.dart';
 
 class CockpitController extends ChangeNotifier {
@@ -22,15 +25,18 @@ class CockpitController extends ChangeNotifier {
     WeatherService? weatherService,
     LocationService? locationService,
     SensorService? sensorService,
+    UpdateService? updateService,
   })  : native = nativeBridge ?? NativeBridge(),
         weatherService = weatherService ?? WeatherService(),
         location = locationService ?? LocationService(),
-        sensors = sensorService ?? SensorService();
+        sensors = sensorService ?? SensorService(),
+        updateService = updateService ?? UpdateService();
 
   final NativeBridge native;
   final WeatherService weatherService;
   final LocationService location;
   final SensorService sensors;
+  final UpdateService updateService;
 
   SettingsStore? _settings;
   FuelStore? _fuelStore;
@@ -41,6 +47,8 @@ class CockpitController extends ChangeNotifier {
   FuelStore get fuelStore => _fuelStore!;
   LinkReceiver get receiver => _receiver!;
   String get manualCity => _settings?.manualCity ?? '台北';
+  String get vehicleName => _settings?.vehicleName ?? 'MAZDA3';
+  String get updateManifestUrl => _settings?.updateManifestUrl ?? '';
 
   CockpitPage page = CockpitPage.instruments;
   WeatherSnapshot? weather;
@@ -72,6 +80,10 @@ class CockpitController extends ChangeNotifier {
   List<FuelFill> fuelFills = [];
   NowPlaying nowPlaying = NowPlaying.unavailable('正在讀取播放狀態');
   int? androidSdk;
+  int versionCode = 0;
+  String versionName = '';
+  String updateStatus = '尚未檢查更新';
+  bool updateBusy = false;
   DateTime now = DateTime.now();
 
   Timer? _clock;
@@ -111,6 +123,9 @@ class CockpitController extends ChangeNotifier {
     pin = settings.pin();
     preferBrave = settings.preferBrave;
     dockPackages = settings.shortcuts();
+    final version = await native.appVersionInfo();
+    versionCode = (version['versionCode'] as num?)?.toInt() ?? 0;
+    versionName = version['versionName'] as String? ?? '';
     fuelFills = fuelStore.load();
     _receiver = LinkReceiver(pinProvider: () => pin);
     await receiver.start();
@@ -120,6 +135,13 @@ class CockpitController extends ChangeNotifier {
 
     androidSdk = await native.androidSdkInt();
     await _requestRuntimePermissions();
+    // Weather only needs the manual city fallback, so start it before the
+    // slower Bluetooth and installed-app scans.
+    unawaited(refreshWeather());
+    _weatherTimer = Timer.periodic(const Duration(minutes: 15), (_) {
+      refreshWeather();
+    });
+
     await refreshBluetooth();
     await refreshApps();
     _btSub = native.bluetoothEvents().listen(_onBluetoothEvent);
@@ -135,17 +157,15 @@ class CockpitController extends ChangeNotifier {
     });
     await sensors.start();
 
-    await refreshWeather();
-    _weatherTimer = Timer.periodic(const Duration(minutes: 15), (_) {
-      refreshWeather();
-    });
     _clock = Timer.periodic(const Duration(seconds: 1), (_) {
       now = DateTime.now();
+      gpsStatus = location.statusMessage;
       refreshMedia();
       notifyListeners();
     });
     await refreshMedia();
     notifyListeners();
+    unawaited(checkForUpdate());
   }
 
   Future<void> _requestRuntimePermissions() async {
@@ -423,14 +443,84 @@ class CockpitController extends ChangeNotifier {
     }
   }
 
+  Future<void> setVehicleName(String value) async {
+    await settings.setVehicleName(value);
+    notifyListeners();
+  }
+
+  Future<void> setUpdateManifestUrl(String value) async {
+    await settings.setUpdateManifestUrl(value);
+    notifyListeners();
+  }
+
+  Future<void> checkForUpdate({bool userInitiated = false}) async {
+    if (!storesReady) {
+      return;
+    }
+    final manifestUrl = settings.updateManifestUrl;
+    if (manifestUrl.isEmpty) {
+      updateStatus = '尚未設定更新網址';
+      if (userInitiated) {
+        banner = '請先在設定輸入更新網址';
+      }
+      notifyListeners();
+      return;
+    }
+    if (updateBusy) {
+      return;
+    }
+    updateBusy = true;
+    updateStatus = '正在檢查更新';
+    notifyListeners();
+    try {
+      final manifest = await updateService.fetchManifest(manifestUrl);
+      if (manifest.versionCode <= versionCode) {
+        updateStatus = '已是最新版本 $versionName';
+        if (userInitiated) {
+          banner = updateStatus;
+        }
+        return;
+      }
+      updateStatus = '發現新版本 ${manifest.versionName}';
+      if (safety.isMoving) {
+        banner = '發現新版本 ${manifest.versionName}，請停車後再更新';
+        return;
+      }
+      banner = '發現新版本 ${manifest.versionName}，正在下載';
+      notifyListeners();
+      final bytes = await updateService.downloadApk(manifest.apkUrl);
+      final dir = await getTemporaryDirectory();
+      final updates = Directory('${dir.path}/updates');
+      await updates.create(recursive: true);
+      final file = File('${updates.path}/mazda3-cockpit.apk');
+      await file.writeAsBytes(bytes, flush: true);
+      final result = await native.verifyAndInstallApk(file.path);
+      final ok = result['ok'] == true;
+      updateStatus = result['message'] as String? ?? (ok ? '請確認安裝' : '更新失敗');
+      banner = updateStatus;
+    } catch (error) {
+      updateStatus = error.toString();
+      if (userInitiated) {
+        banner = updateStatus;
+      }
+    } finally {
+      updateBusy = false;
+      notifyListeners();
+    }
+  }
+
   void clearBanner() {
     banner = null;
     notifyListeners();
   }
 
   void _onFix(GpsFix fix) {
+    final firstFix = gps == null;
     gps = fix;
     gpsStatus = location.statusMessage;
+    if (firstFix) {
+      unawaited(refreshWeather());
+    }
     if (safety.isMoving) {
       parkedConfirmed = false;
       if (inAppPlayerVisible || externalVideoActive) {

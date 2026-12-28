@@ -4,6 +4,7 @@ import '../models/models.dart';
 import '../services/weather_codes.dart';
 import '../state/cockpit_controller.dart';
 import '../theme/cockpit_theme.dart';
+import 'layout_metrics.dart';
 
 class WeatherPanel extends StatelessWidget {
   const WeatherPanel({super.key, required this.controller});
@@ -19,7 +20,7 @@ class WeatherPanel extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: CockpitColors.line),
       ),
-      padding: const EdgeInsets.all(12),
+      padding: EdgeInsets.all(CockpitLayout.of(context).short ? 8 : 12),
       child: weather == null
           ? _EmptyWeather(controller: controller)
           : _WeatherBody(controller: controller, weather: weather),
@@ -37,13 +38,14 @@ class _EmptyWeather extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('天氣', style: TextStyle(color: CockpitColors.cyan, fontSize: 18)),
-        const SizedBox(height: 12),
-        Text(
-          controller.weatherLoading ? '正在取得天氣…' : controller.weatherStatus,
-          style: const TextStyle(color: CockpitColors.muted, fontSize: 16),
+        const Text('天氣', style: TextStyle(color: CockpitColors.cyan, fontSize: 16)),
+        const SizedBox(height: 8),
+        Expanded(
+          child: Text(
+            controller.weatherLoading ? '正在取得天氣…' : controller.weatherStatus,
+            style: const TextStyle(color: CockpitColors.muted, fontSize: 14),
+          ),
         ),
-        const Spacer(),
         _CityButton(controller: controller),
       ],
     );
@@ -58,72 +60,83 @@ class _WeatherBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final short = CockpitLayout.of(context).short;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           children: [
-            const Text('天氣', style: TextStyle(color: CockpitColors.cyan, fontSize: 18)),
+            const Text('天氣', style: TextStyle(color: CockpitColors.cyan, fontSize: 16)),
             const Spacer(),
-            Text(
-              weather.placeName,
-              style: const TextStyle(color: CockpitColors.muted, fontSize: 13),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Text(
-              weatherGlyph(weather.weatherCode),
-              style: const TextStyle(fontSize: 34),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              '${weather.temperatureC.round()}°C',
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 40,
-                fontWeight: FontWeight.w800,
+            Flexible(
+              child: Text(
+                weather.placeName,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: CockpitColors.muted, fontSize: 12),
               ),
             ),
           ],
         ),
-        Text(
-          weatherLabel(weather.weatherCode),
-          style: const TextStyle(color: CockpitColors.text, fontSize: 18),
+        Expanded(
+          child: ListView(
+            padding: EdgeInsets.zero,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    weatherGlyph(weather.weatherCode),
+                    style: TextStyle(fontSize: short ? 22 : 34),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    '${weather.temperatureC.round()}°C',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: short ? 26 : 40,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
+              Text(
+                weatherLabel(weather.weatherCode),
+                style: TextStyle(color: CockpitColors.text, fontSize: short ? 14 : 18),
+              ),
+              const SizedBox(height: 6),
+              _Metric(label: '濕度', value: '${weather.humidityPercent}%'),
+              _Metric(
+                label: '降雨',
+                value: weather.rainProbabilityPercent == null
+                    ? '無資料'
+                    : '${weather.rainProbabilityPercent}%',
+              ),
+              _Metric(label: '風速', value: '${weather.windKmh.toStringAsFixed(0)} km/h'),
+              if (!short) ...[
+                const SizedBox(height: 6),
+                const Text('預報', style: TextStyle(color: CockpitColors.cyan, fontSize: 14)),
+                const SizedBox(height: 4),
+                ...weather.daily.take(3).map((day) {
+                  final rain = day.rainProbabilityPercent == null
+                      ? ''
+                      : '  雨 ${day.rainProbabilityPercent}%';
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Text(
+                      '${day.date.month}/${day.date.day}  ${weatherLabel(day.weatherCode)}  ${day.minC.round()}~${day.maxC.round()}°$rain',
+                      style: const TextStyle(color: CockpitColors.text, fontSize: 13),
+                    ),
+                  );
+                }),
+              ],
+              Text(
+                controller.weatherStatus,
+                style: const TextStyle(color: CockpitColors.muted, fontSize: 11),
+              ),
+            ],
+          ),
         ),
-        const SizedBox(height: 10),
-        _Metric(label: '濕度', value: '${weather.humidityPercent}%'),
-        _Metric(
-          label: '降雨機率',
-          value: weather.rainProbabilityPercent == null
-              ? '無資料'
-              : '${weather.rainProbabilityPercent}%',
-        ),
-        _Metric(label: '風速', value: '${weather.windKmh.toStringAsFixed(0)} km/h'),
-        const SizedBox(height: 8),
-        const Text('預報', style: TextStyle(color: CockpitColors.cyan, fontSize: 14)),
         const SizedBox(height: 4),
-        ...weather.daily.take(3).map((day) {
-          final rain = day.rainProbabilityPercent == null
-              ? ''
-              : '  雨 ${day.rainProbabilityPercent}%';
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 4),
-            child: Text(
-              '${day.date.month}/${day.date.day}  ${weatherLabel(day.weatherCode)}  ${day.minC.round()}~${day.maxC.round()}°$rain',
-              style: const TextStyle(color: CockpitColors.text, fontSize: 13),
-            ),
-          );
-        }),
-        const Spacer(),
-        Text(
-          controller.weatherStatus,
-          style: const TextStyle(color: CockpitColors.muted, fontSize: 12),
-        ),
-        const SizedBox(height: 6),
         _CityButton(controller: controller),
       ],
     );
@@ -162,10 +175,13 @@ class _CityButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return SizedBox(
       width: double.infinity,
-      height: 44,
+      height: CockpitLayout.of(context).short ? 32 : 44,
       child: OutlinedButton(
         onPressed: () => _askCity(context),
-        child: const Text('手動設定城市'),
+        child: Text(
+          CockpitLayout.of(context).short ? '設定城市' : '手動設定城市',
+          style: const TextStyle(fontSize: 13),
+        ),
       ),
     );
   }

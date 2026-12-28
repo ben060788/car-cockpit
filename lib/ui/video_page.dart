@@ -7,6 +7,7 @@ import '../models/models.dart';
 import '../services/link_parser.dart';
 import '../state/cockpit_controller.dart';
 import '../theme/cockpit_theme.dart';
+import 'layout_metrics.dart';
 
 class VideoPage extends StatefulWidget {
   const VideoPage({super.key, required this.controller});
@@ -101,40 +102,54 @@ class _VideoPageState extends State<VideoPage> {
   @override
   Widget build(BuildContext context) {
     final safety = controller.safety;
+    final layout = CockpitLayout.of(context);
     return Container(
       decoration: BoxDecoration(
         color: CockpitColors.panel,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: CockpitColors.line),
       ),
-      padding: const EdgeInsets.all(12),
+      padding: EdgeInsets.all(layout.short ? 8 : 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('影片', style: TextStyle(color: CockpitColors.cyan, fontSize: 22)),
-          const SizedBox(height: 6),
-          const Text(
-            '手機請連上與車機相同的網路，開啟下方網址並輸入 PIN。預設會用 Brave 播放。',
-            style: TextStyle(color: CockpitColors.muted, fontSize: 14),
+          Text(
+            '影片',
+            style: TextStyle(
+              color: CockpitColors.cyan,
+              fontSize: layout.short ? 16 : 22,
+            ),
           ),
-          const SizedBox(height: 6),
+          if (!layout.short) ...[
+            const SizedBox(height: 6),
+            const Text(
+              '手機請連上與車機相同的網路，開啟下方網址並輸入 PIN。預設會用 Brave 播放。',
+              style: TextStyle(color: CockpitColors.muted, fontSize: 14),
+            ),
+          ],
+          const SizedBox(height: 4),
           Text(
             controller.receiverUrls.isEmpty
                 ? '目前沒有可用的區網位址，請先連接 Wi-Fi 或熱點'
                 : controller.receiverUrls.join('   '),
-            style: const TextStyle(color: CockpitColors.amber, fontSize: 18),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: CockpitColors.amber,
+              fontSize: layout.short ? 13 : 18,
+            ),
           ),
           Text(
             'PIN：${controller.pin}',
-            style: const TextStyle(
+            style: TextStyle(
               color: Colors.white,
-              fontSize: 28,
+              fontSize: layout.short ? 18 : 28,
               fontWeight: FontWeight.w800,
             ),
           ),
           if (controller.receiverError != null)
             Text(controller.receiverError!, style: const TextStyle(color: CockpitColors.warn)),
-          const SizedBox(height: 8),
+          SizedBox(height: layout.short ? 4 : 8),
           Row(
             children: [
               Expanded(
@@ -144,12 +159,13 @@ class _VideoPageState extends State<VideoPage> {
                     hintText: '在車機直接輸入連結',
                     filled: true,
                     fillColor: Color(0xFF0C1A2A),
+                    isDense: true,
                   ),
                 ),
               ),
               const SizedBox(width: 8),
               SizedBox(
-                height: 52,
+                height: layout.short ? 40 : 52,
                 child: FilledButton(
                   onPressed: () => _open(VideoOpenMode.brave),
                   child: const Text('用 Brave 開啟'),
@@ -157,7 +173,7 @@ class _VideoPageState extends State<VideoPage> {
               ),
               const SizedBox(width: 8),
               SizedBox(
-                height: 52,
+                height: layout.short ? 40 : 52,
                 child: OutlinedButton(
                   onPressed: () => _open(VideoOpenMode.inApp),
                   child: const Text('內建播放'),

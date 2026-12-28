@@ -16,6 +16,7 @@ class LocationService {
   bool permissionGranted = false;
   bool serviceEnabled = false;
   GpsFix? lastFix;
+  bool _usingLocationManager = false;
 
   Future<void> start() async {
     try {
@@ -38,38 +39,104 @@ class LocationService {
     }
 
     statusMessage = '正在搜尋 GPS';
-    final settings = defaultTargetPlatform == TargetPlatform.android
-        ? AndroidSettings(
-            accuracy: LocationAccuracy.bestForNavigation,
-            distanceFilter: 0,
-            intervalDuration: const Duration(seconds: 1),
-            forceLocationManager: true,
-          )
-        : const LocationSettings(
-            accuracy: LocationAccuracy.best,
-            distanceFilter: 0,
-          );
+    await _emitLastKnown(forceLocationManager: false);
+    final fusedStarted = await _listen(forceLocationManager: false);
+    if (!fusedStarted) {
+      await _listen(forceLocationManager: true);
+    }
+    unawaited(_primeCurrentPosition());
+  }
 
-    await _subscription?.cancel();
-    _subscription = Geolocator.getPositionStream(locationSettings: settings).listen(
-      (position) {
-        final fix = GpsFix(
-          latitude: position.latitude,
-          longitude: position.longitude,
-          timestamp: position.timestamp,
-          speedMps: position.speed >= 0 ? position.speed : null,
-          headingDeg: position.heading >= 0 ? position.heading : null,
-          altitudeM: position.altitude.isFinite ? position.altitude : null,
-          accuracyM: position.accuracy >= 0 ? position.accuracy : null,
-        );
-        lastFix = fix;
-        statusMessage = 'GPS 已定位';
-        _controller.add(fix);
-      },
-      onError: (Object error) {
-        statusMessage = 'GPS 讀取失敗';
-      },
+  Future<void> _primeCurrentPosition() async {
+    try {
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: _settings(forceLocationManager: _usingLocationManager),
+      ).timeout(const Duration(seconds: 8));
+      _emit(position);
+    } catch (_) {
+      if (!_usingLocationManager && lastFix == null) {
+        try {
+          final position = await Geolocator.getCurrentPosition(
+            locationSettings: _settings(forceLocationManager: true),
+          ).timeout(const Duration(seconds: 8));
+          _emit(position);
+          await _listen(forceLocationManager: true);
+        } catch (_) {
+          if (lastFix == null) {
+            statusMessage = '正在搜尋 GPS，室內或剛啟動時可能較慢';
+          }
+        }
+      } else if (lastFix == null) {
+        statusMessage = '正在搜尋 GPS，室內或剛啟動時可能較慢';
+      }
+    }
+  }
+
+  Future<void> _emitLastKnown({required bool forceLocationManager}) async {
+    try {
+      final position = await Geolocator.getLastKnownPosition(
+        forceAndroidLocationManager: forceLocationManager,
+      );
+      if (position != null) {
+        _emit(position);
+      }
+    } catch (_) {
+      // A missing cached fix is normal on a fresh install.
+    }
+  }
+
+  Future<bool> _listen({required bool forceLocationManager}) async {
+    try {
+      await _subscription?.cancel();
+      _usingLocationManager = forceLocationManager;
+      _subscription = Geolocator.getPositionStream(
+        locationSettings: _settings(forceLocationManager: forceLocationManager),
+      ).listen(
+        _emit,
+        onError: (Object error) {
+          if (!forceLocationManager) {
+            unawaited(_listen(forceLocationManager: true));
+            return;
+          }
+          statusMessage = 'GPS 讀取失敗';
+        },
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  LocationSettings _settings({required bool forceLocationManager}) {
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      return AndroidSettings(
+        accuracy: LocationAccuracy.high,
+        distanceFilter: 0,
+        intervalDuration: const Duration(seconds: 1),
+        forceLocationManager: forceLocationManager,
+      );
+    }
+    return const LocationSettings(
+      accuracy: LocationAccuracy.best,
+      distanceFilter: 0,
     );
+  }
+
+  void _emit(Position position) {
+    final fix = GpsFix(
+      latitude: position.latitude,
+      longitude: position.longitude,
+      timestamp: position.timestamp,
+      speedMps: position.speed >= 0 ? position.speed : null,
+      headingDeg: position.heading >= 0 ? position.heading : null,
+      altitudeM: position.altitude.isFinite ? position.altitude : null,
+      accuracyM: position.accuracy >= 0 ? position.accuracy : null,
+    );
+    lastFix = fix;
+    statusMessage = 'GPS 已定位';
+    if (!_controller.isClosed) {
+      _controller.add(fix);
+    }
   }
 
   Future<bool> _ensurePermission() async {

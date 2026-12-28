@@ -14,6 +14,8 @@ class SettingsStore {
   static const _lonKey = 'manual_lon';
   static const _shortcutsKey = 'dock_shortcuts';
   static const _preferBraveKey = 'prefer_brave';
+  static const _vehicleNameKey = 'vehicle_name';
+  static const _updateUrlKey = 'update_manifest_url';
 
   String pin() {
     final existing = _prefs.getString(_pinKey);
@@ -42,6 +44,25 @@ class SettingsStore {
     await _prefs.setString(_cityKey, city);
     await _prefs.setDouble(_latKey, latitude);
     await _prefs.setDouble(_lonKey, longitude);
+  }
+
+  String get vehicleName {
+    final value = _prefs.getString(_vehicleNameKey)?.trim() ?? '';
+    return value.isEmpty ? 'MAZDA3' : value;
+  }
+
+  Future<void> setVehicleName(String value) async {
+    final trimmed = value.trim();
+    await _prefs.setString(
+      _vehicleNameKey,
+      trimmed.isEmpty ? 'MAZDA3' : trimmed,
+    );
+  }
+
+  String get updateManifestUrl => _prefs.getString(_updateUrlKey)?.trim() ?? '';
+
+  Future<void> setUpdateManifestUrl(String value) {
+    return _prefs.setString(_updateUrlKey, value.trim());
   }
 
   bool get preferBrave => _prefs.getBool(_preferBraveKey) ?? true;
