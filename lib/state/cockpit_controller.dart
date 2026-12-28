@@ -1,0 +1,463 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:permission_handler/permission_handler.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../fuel/fuel_calculator.dart';
+import '../models/models.dart';
+import '../services/drive_safety.dart';
+import '../services/fuel_store.dart';
+import '../services/link_parser.dart';
+import '../services/link_receiver.dart';
+import '../services/location_service.dart';
+import '../services/native_bridge.dart';
+import '../services/sensor_service.dart';
+import '../services/settings_store.dart';
+import '../services/weather_service.dart';
+
+class CockpitController extends ChangeNotifier {
+  CockpitController({
+    NativeBridge? nativeBridge,
+    WeatherService? weatherService,
+    LocationService? locationService,
+    SensorService? sensorService,
+  })  : native = nativeBridge ?? NativeBridge(),
+        weatherService = weatherService ?? WeatherService(),
+        location = locationService ?? LocationService(),
+        sensors = sensorService ?? SensorService();
+
+  final NativeBridge native;
+  final WeatherService weatherService;
+  final LocationService location;
+  final SensorService sensors;
+
+  SettingsStore? _settings;
+  FuelStore? _fuelStore;
+  LinkReceiver? _receiver;
+  bool storesReady = false;
+
+  SettingsStore get settings => _settings!;
+  FuelStore get fuelStore => _fuelStore!;
+  LinkReceiver get receiver => _receiver!;
+  String get manualCity => _settings?.manualCity ?? '台北';
+
+  CockpitPage page = CockpitPage.instruments;
+  WeatherSnapshot? weather;
+  String weatherStatus = '尚未取得天氣';
+  bool weatherLoading = false;
+  GpsFix? gps;
+  String gpsStatus = '尚未取得定位';
+  Attitude? attitude;
+  double? magneticHeading;
+  bool bluetoothAvailable = false;
+  bool bluetoothEnabled = false;
+  String bluetoothMessage = '正在讀取藍牙狀態';
+  List<BluetoothDeviceInfo> bonded = [];
+  List<BluetoothDeviceInfo> nearby = [];
+  bool scanning = false;
+  List<LaunchableApp> installedApps = [];
+  List<String> dockPackages = const ['com.brave.browser'];
+  bool braveInstalled = false;
+  bool preferBrave = true;
+  String pin = '000000';
+  List<String> receiverUrls = [];
+  String? receiverError;
+  String? pendingLink;
+  String? activeLink;
+  String? banner;
+  bool parkedConfirmed = false;
+  bool externalVideoActive = false;
+  bool inAppPlayerVisible = false;
+  List<FuelFill> fuelFills = [];
+  int? androidSdk;
+  DateTime now = DateTime.now();
+
+  Timer? _clock;
+  Timer? _weatherTimer;
+  StreamSubscription<GpsFix>? _gpsSub;
+  StreamSubscription<void>? _sensorSub;
+  StreamSubscription<Map<String, dynamic>>? _btSub;
+  StreamSubscription<ReceivedLinkEvent>? _linkSub;
+  bool _ready = false;
+
+  DriveSafety get safety => DriveSafety(
+        speedKmh: gps?.speedKmh,
+        gpsAvailable: gps != null,
+        parkedConfirmed: parkedConfirmed,
+      );
+
+  double? get headingDeg {
+    final gpsHeading = gps?.headingDeg;
+    final speed = gps?.speedKmh ?? 0;
+    if (gpsHeading != null && speed >= 3) {
+      return gpsHeading;
+    }
+    return magneticHeading;
+  }
+
+  FuelSummary get fuelSummary => summarizeFuel(fuelFills);
+
+  Future<void> start() async {
+    if (_ready) {
+      return;
+    }
+    _ready = true;
+    final prefs = await SharedPreferences.getInstance();
+    _settings = SettingsStore(prefs);
+    _fuelStore = FuelStore(prefs);
+    storesReady = true;
+    pin = settings.pin();
+    preferBrave = settings.preferBrave;
+    dockPackages = settings.shortcuts();
+    fuelFills = fuelStore.load();
+    _receiver = LinkReceiver(pinProvider: () => pin);
+    await receiver.start();
+    receiverError = receiver.lastError;
+    receiverUrls = await receiver.localUrls();
+    _linkSub = receiver.events.listen(_onReceivedLink);
+
+    androidSdk = await native.androidSdkInt();
+    await _requestRuntimePermissions();
+    await refreshBluetooth();
+    await refreshApps();
+    _btSub = native.bluetoothEvents().listen(_onBluetoothEvent);
+
+    _gpsSub = location.fixes.listen(_onFix);
+    await location.start();
+    gpsStatus = location.statusMessage;
+
+    _sensorSub = sensors.changes.listen((_) {
+      attitude = sensors.attitude;
+      magneticHeading = sensors.magneticHeadingDeg;
+      notifyListeners();
+    });
+    await sensors.start();
+
+    await refreshWeather();
+    _weatherTimer = Timer.periodic(const Duration(minutes: 15), (_) {
+      refreshWeather();
+    });
+    _clock = Timer.periodic(const Duration(seconds: 1), (_) {
+      now = DateTime.now();
+      notifyListeners();
+    });
+    notifyListeners();
+  }
+
+  Future<void> _requestRuntimePermissions() async {
+    if (defaultTargetPlatform != TargetPlatform.android) {
+      return;
+    }
+    await Permission.locationWhenInUse.request();
+    final sdk = androidSdk ?? 0;
+    if (sdk >= 31) {
+      await Permission.bluetoothConnect.request();
+      await Permission.bluetoothScan.request();
+    }
+  }
+
+  Future<void> refreshWeather() async {
+    weatherLoading = true;
+    weatherStatus = '正在更新天氣';
+    notifyListeners();
+    try {
+      final fix = gps;
+      if (fix != null) {
+        weather = await weatherService.fetch(
+          latitude: fix.latitude,
+          longitude: fix.longitude,
+          placeName: '目前位置',
+          fromGps: true,
+        );
+      } else {
+        weather = await weatherService.fetch(
+          latitude: settings.manualLat,
+          longitude: settings.manualLon,
+          placeName: settings.manualCity,
+          fromGps: false,
+        );
+      }
+      weatherStatus = weather!.fromGps ? '依目前定位更新' : '使用手動城市：${weather!.placeName}';
+    } catch (error) {
+      weatherStatus = error.toString();
+    } finally {
+      weatherLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> setManualCity(String query) async {
+    final places = await weatherService.searchCity(query);
+    if (places.isEmpty) {
+      weatherStatus = '找不到這個城市';
+      notifyListeners();
+      return;
+    }
+    final place = places.first;
+    await settings.setManualPlace(
+      city: place.label,
+      latitude: place.latitude,
+      longitude: place.longitude,
+    );
+    await refreshWeather();
+  }
+
+  Future<void> refreshBluetooth() async {
+    final status = await native.bluetoothStatus();
+    bluetoothAvailable = status['available'] == true;
+    bluetoothEnabled = status['enabled'] == true;
+    bluetoothMessage = (status['message'] as String?) ??
+        (bluetoothEnabled ? '藍牙已開啟' : '藍牙未開啟或此車機沒有藍牙');
+    bonded = await native.bondedDevices();
+    notifyListeners();
+  }
+
+  Future<void> startScan() async {
+    nearby = [];
+    scanning = true;
+    notifyListeners();
+    try {
+      await native.startDiscovery();
+    } catch (error) {
+      scanning = false;
+      bluetoothMessage = '無法開始搜尋附近裝置，請確認定位與藍牙權限';
+      notifyListeners();
+    }
+  }
+
+  Future<void> stopScan() async {
+    await native.stopDiscovery();
+    scanning = false;
+    notifyListeners();
+  }
+
+  Future<void> pair(String address) async {
+    bluetoothMessage = '正在配對…';
+    notifyListeners();
+    final ok = await native.pairDevice(address);
+    bluetoothMessage = ok ? '已送出配對要求' : '配對失敗，請改用系統藍牙設定';
+    await refreshBluetooth();
+  }
+
+  Future<void> connect(String address) async {
+    bluetoothMessage = await native.connectDevice(address);
+    notifyListeners();
+    await refreshBluetooth();
+  }
+
+  Future<void> refreshApps() async {
+    installedApps = await native.launchableApps();
+    braveInstalled = await native.isPackageInstalled('com.brave.browser');
+    notifyListeners();
+  }
+
+  Future<void> launchApp(String packageName) async {
+    if (packageName == 'com.brave.browser' && !braveInstalled) {
+      banner = '尚未安裝 Brave 瀏覽器';
+      notifyListeners();
+      return;
+    }
+    final ok = await native.launchPackage(packageName);
+    if (!ok) {
+      banner = '無法開啟這個應用程式';
+      notifyListeners();
+    }
+  }
+
+  Future<void> setDockPackages(List<String> packages) async {
+    await settings.setShortcuts(packages);
+    dockPackages = settings.shortcuts();
+    notifyListeners();
+  }
+
+  Future<void> regeneratePin() async {
+    pin = settings.regeneratePin();
+    notifyListeners();
+  }
+
+  Future<void> setPreferBrave(bool value) async {
+    preferBrave = value;
+    await settings.setPreferBrave(value);
+    notifyListeners();
+  }
+
+  void confirmParked() {
+    parkedConfirmed = true;
+    banner = null;
+    notifyListeners();
+  }
+
+  void setPage(CockpitPage next) {
+    page = next;
+    notifyListeners();
+  }
+
+  Future<String?> submitLink(String raw, {VideoOpenMode? mode}) async {
+    late final ParsedLink parsed;
+    try {
+      parsed = parseVideoLink(raw);
+    } on LinkParseException catch (error) {
+      return error.message;
+    }
+
+    pendingLink = parsed.uri.toString();
+    if (!safety.videoAllowed) {
+      banner = safety.blockReason;
+      page = CockpitPage.video;
+      notifyListeners();
+      return safety.blockReason;
+    }
+
+    final chosen = mode ?? (preferBrave ? VideoOpenMode.brave : VideoOpenMode.inApp);
+    return openLink(parsed.uri.toString(), chosen);
+  }
+
+  Future<String?> openLink(String url, VideoOpenMode mode) async {
+    if (!safety.videoAllowed) {
+      pendingLink = url;
+      banner = safety.blockReason;
+      page = CockpitPage.video;
+      notifyListeners();
+      return safety.blockReason;
+    }
+
+    pendingLink = url;
+    activeLink = url;
+    banner = null;
+
+    if (mode == VideoOpenMode.brave) {
+      if (!braveInstalled) {
+        banner = '尚未安裝 Brave，改用內建播放器';
+        inAppPlayerVisible = true;
+        page = CockpitPage.video;
+        notifyListeners();
+        return banner;
+      }
+      final opened = await native.openUrlInPackage(url, 'com.brave.browser');
+      if (!opened) {
+        banner = '無法開啟 Brave，改用內建播放器';
+        inAppPlayerVisible = true;
+        page = CockpitPage.video;
+        notifyListeners();
+        return banner;
+      }
+      externalVideoActive = true;
+      inAppPlayerVisible = false;
+      page = CockpitPage.video;
+      notifyListeners();
+      return null;
+    }
+
+    inAppPlayerVisible = true;
+    externalVideoActive = false;
+    page = CockpitPage.video;
+    notifyListeners();
+    return null;
+  }
+
+  void hideInAppPlayer() {
+    inAppPlayerVisible = false;
+    notifyListeners();
+  }
+
+  Future<void> saveFuel(FuelFill fill) async {
+    validateFuelFill(
+      odometerKm: fill.odometerKm,
+      liters: fill.liters,
+      totalCostTwd: fill.totalCostTwd,
+      existing: fuelFills,
+      editingId: fill.id,
+    );
+    final index = fuelFills.indexWhere((item) => item.id == fill.id);
+    if (index >= 0) {
+      fuelFills[index] = fill;
+    } else {
+      fuelFills.add(fill);
+    }
+    fuelFills.sort((a, b) => b.odometerKm.compareTo(a.odometerKm));
+    await fuelStore.save(fuelFills);
+    notifyListeners();
+  }
+
+  Future<void> deleteFuel(String id) async {
+    fuelFills.removeWhere((item) => item.id == id);
+    await fuelStore.save(fuelFills);
+    notifyListeners();
+  }
+
+  void clearBanner() {
+    banner = null;
+    notifyListeners();
+  }
+
+  void _onFix(GpsFix fix) {
+    gps = fix;
+    gpsStatus = location.statusMessage;
+    if (safety.isMoving) {
+      parkedConfirmed = false;
+      if (inAppPlayerVisible || externalVideoActive) {
+        inAppPlayerVisible = false;
+        banner = '行駛中已隱藏影片，請專心駕駛';
+        page = CockpitPage.instruments;
+        if (externalVideoActive) {
+          native.bringToFront();
+        }
+        externalVideoActive = false;
+      }
+    }
+    notifyListeners();
+  }
+
+  void _onBluetoothEvent(Map<String, dynamic> event) {
+    final type = event['type'] as String? ?? '';
+    if (type == 'found') {
+      final device = BluetoothDeviceInfo(
+        name: (event['name'] as String?)?.trim().isNotEmpty == true
+            ? event['name'] as String
+            : '未命名裝置',
+        address: event['address'] as String? ?? '',
+        bonded: event['bonded'] == true,
+        connected: false,
+      );
+      if (device.address.isEmpty) {
+        return;
+      }
+      nearby.removeWhere((item) => item.address == device.address);
+      nearby.add(device);
+      notifyListeners();
+    } else if (type == 'discoveryFinished') {
+      scanning = false;
+      notifyListeners();
+    } else if (type == 'state') {
+      refreshBluetooth();
+    }
+  }
+
+  Future<void> _onReceivedLink(ReceivedLinkEvent event) async {
+    pendingLink = event.url;
+    banner = '收到手機傳來的連結';
+    page = CockpitPage.video;
+    notifyListeners();
+    if (safety.videoAllowed) {
+      await submitLink(event.url);
+    } else {
+      banner = safety.blockReason;
+      notifyListeners();
+    }
+  }
+
+  @override
+  void dispose() {
+    _clock?.cancel();
+    _weatherTimer?.cancel();
+    _gpsSub?.cancel();
+    _sensorSub?.cancel();
+    _btSub?.cancel();
+    _linkSub?.cancel();
+    location.dispose();
+    sensors.dispose();
+    _receiver?.dispose();
+    super.dispose();
+  }
+}

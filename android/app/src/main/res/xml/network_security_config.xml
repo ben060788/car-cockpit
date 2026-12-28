@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Android 9 blocks cleartext by default. The phone-to-car link page is
+         served over local HTTP on the car Wi-Fi or hotspot. -->
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

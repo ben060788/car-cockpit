@@ -1,0 +1,200 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
+import '../models/models.dart';
+
+class NativeBridge {
+  NativeBridge();
+
+  static const _methods = MethodChannel('tw.benxiao.mazda3_cockpit/native');
+  static const _events = EventChannel('tw.benxiao.mazda3_cockpit/bluetooth');
+
+  bool get isAndroid => defaultTargetPlatform == TargetPlatform.android;
+
+  Future<int?> androidSdkInt() async {
+    if (!isAndroid) {
+      return null;
+    }
+    try {
+      return await _methods.invokeMethod<int>('androidSdkInt');
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  Future<Map<String, dynamic>> bluetoothStatus() async {
+    if (!isAndroid) {
+      return {
+        'available': false,
+        'enabled': false,
+        'message': '此平台沒有車機藍牙介面',
+      };
+    }
+    try {
+      final result = await _methods.invokeMethod<Map<dynamic, dynamic>>('bluetoothStatus');
+      return Map<String, dynamic>.from(result ?? const {});
+    } on MissingPluginException {
+      return {
+        'available': false,
+        'enabled': false,
+        'message': '藍牙模組無法使用',
+      };
+    } on PlatformException catch (error) {
+      return {
+        'available': false,
+        'enabled': false,
+        'message': error.message ?? '藍牙狀態讀取失敗',
+      };
+    }
+  }
+
+  Future<List<BluetoothDeviceInfo>> bondedDevices() async {
+    return _deviceList('bondedDevices');
+  }
+
+  Future<void> startDiscovery() async {
+    if (!isAndroid) {
+      return;
+    }
+    await _methods.invokeMethod<void>('startDiscovery');
+  }
+
+  Future<void> stopDiscovery() async {
+    if (!isAndroid) {
+      return;
+    }
+    try {
+      await _methods.invokeMethod<void>('stopDiscovery');
+    } on PlatformException {
+      // Discovery may already be stopped.
+    }
+  }
+
+  Future<bool> pairDevice(String address) async {
+    if (!isAndroid) {
+      return false;
+    }
+    final result = await _methods.invokeMethod<bool>('pairDevice', {'address': address});
+    return result ?? false;
+  }
+
+  Future<String> connectDevice(String address) async {
+    if (!isAndroid) {
+      return '此平台無法連線藍牙裝置';
+    }
+    final result = await _methods.invokeMethod<String>('connectDevice', {'address': address});
+    return result ?? '已送出連線要求';
+  }
+
+  Future<void> openBluetoothSettings() async {
+    if (!isAndroid) {
+      return;
+    }
+    await _methods.invokeMethod<void>('openBluetoothSettings');
+  }
+
+  Stream<Map<String, dynamic>> bluetoothEvents() {
+    if (!isAndroid) {
+      return const Stream.empty();
+    }
+    return _events.receiveBroadcastStream().map((event) {
+      return Map<String, dynamic>.from(event as Map);
+    });
+  }
+
+  Future<List<LaunchableApp>> launchableApps() async {
+    if (!isAndroid) {
+      return const [];
+    }
+    try {
+      final result = await _methods.invokeMethod<List<dynamic>>('launchableApps');
+      return (result ?? const [])
+          .whereType<Map>()
+          .map(
+            (item) => LaunchableApp(
+              packageName: item['packageName'] as String? ?? '',
+              label: item['label'] as String? ?? '',
+            ),
+          )
+          .where((item) => item.packageName.isNotEmpty)
+          .toList();
+    } on MissingPluginException {
+      return const [];
+    }
+  }
+
+  Future<bool> isPackageInstalled(String packageName) async {
+    if (!isAndroid) {
+      return false;
+    }
+    try {
+      final result = await _methods.invokeMethod<bool>(
+        'isPackageInstalled',
+        {'packageName': packageName},
+      );
+      return result ?? false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  Future<bool> launchPackage(String packageName) async {
+    if (!isAndroid) {
+      return false;
+    }
+    final result = await _methods.invokeMethod<bool>(
+      'launchPackage',
+      {'packageName': packageName},
+    );
+    return result ?? false;
+  }
+
+  Future<bool> openUrlInPackage(String url, String packageName) async {
+    if (!isAndroid) {
+      return false;
+    }
+    final result = await _methods.invokeMethod<bool>(
+      'openUrlInPackage',
+      {'url': url, 'packageName': packageName},
+    );
+    return result ?? false;
+  }
+
+  Future<void> bringToFront() async {
+    if (!isAndroid) {
+      return;
+    }
+    try {
+      await _methods.invokeMethod<void>('bringToFront');
+    } on PlatformException {
+      // Best-effort on older head units.
+    }
+  }
+
+  Future<List<BluetoothDeviceInfo>> _deviceList(String method) async {
+    if (!isAndroid) {
+      return const [];
+    }
+    try {
+      final result = await _methods.invokeMethod<List<dynamic>>(method);
+      return (result ?? const [])
+          .whereType<Map>()
+          .map(
+            (item) => BluetoothDeviceInfo(
+              name: (item['name'] as String?)?.trim().isNotEmpty == true
+                  ? item['name'] as String
+                  : '未命名裝置',
+              address: item['address'] as String? ?? '',
+              bonded: item['bonded'] as bool? ?? false,
+              connected: item['connected'] as bool? ?? false,
+            ),
+          )
+          .where((item) => item.address.isNotEmpty)
+          .toList();
+    } on MissingPluginException {
+      return const [];
+    } on PlatformException {
+      return const [];
+    }
+  }
+}

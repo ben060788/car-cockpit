@@ -1,0 +1,303 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../models/models.dart';
+import '../state/cockpit_controller.dart';
+import '../theme/cockpit_theme.dart';
+
+class BluetoothPage extends StatelessWidget {
+  const BluetoothPage({super.key, required this.controller});
+
+  final CockpitController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return _Panel(
+      title: '藍牙',
+      actions: [
+        FilledButton(
+          onPressed: controller.refreshBluetooth,
+          child: const Text('重新整理'),
+        ),
+        const SizedBox(width: 8),
+        FilledButton(
+          onPressed: controller.scanning ? controller.stopScan : controller.startScan,
+          child: Text(controller.scanning ? '停止搜尋' : '搜尋附近裝置'),
+        ),
+        const SizedBox(width: 8),
+        OutlinedButton(
+          onPressed: controller.native.openBluetoothSettings,
+          child: const Text('系統藍牙設定'),
+        ),
+      ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            controller.bluetoothMessage,
+            style: TextStyle(
+              color: controller.bluetoothEnabled ? CockpitColors.good : CockpitColors.warn,
+              fontSize: 18,
+            ),
+          ),
+          const SizedBox(height: 8),
+          const Text('已配對裝置', style: TextStyle(color: CockpitColors.cyan, fontSize: 16)),
+          Expanded(
+            child: ListView(
+              children: [
+                if (controller.bonded.isEmpty)
+                  const ListTile(title: Text('目前沒有已配對裝置')),
+                ...controller.bonded.map((device) => _DeviceTile(
+                      device: device,
+                      onPair: null,
+                      onConnect: () => controller.connect(device.address),
+                    )),
+                const SizedBox(height: 8),
+                const Text('附近裝置', style: TextStyle(color: CockpitColors.cyan, fontSize: 16)),
+                if (controller.nearby.isEmpty)
+                  const ListTile(title: Text('尚未發現附近裝置')),
+                ...controller.nearby.map((device) => _DeviceTile(
+                      device: device,
+                      onPair: device.bonded ? null : () => controller.pair(device.address),
+                      onConnect: () => controller.connect(device.address),
+                    )),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DeviceTile extends StatelessWidget {
+  const _DeviceTile({
+    required this.device,
+    required this.onPair,
+    required this.onConnect,
+  });
+
+  final BluetoothDeviceInfo device;
+  final VoidCallback? onPair;
+  final VoidCallback onConnect;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      title: Text(device.name, style: const TextStyle(fontSize: 18)),
+      subtitle: Text(
+        '${device.address}${device.connected ? '  ·  已連線' : ''}${device.bonded ? '  ·  已配對' : ''}',
+      ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (onPair != null)
+            TextButton(onPressed: onPair, child: const Text('配對')),
+          TextButton(onPressed: onConnect, child: const Text('連線')),
+        ],
+      ),
+    );
+  }
+}
+
+class NavigationPage extends StatelessWidget {
+  const NavigationPage({super.key, required this.controller});
+
+  final CockpitController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final gps = controller.gps;
+    final maps = controller.installedApps.where((app) {
+      return app.packageName.contains('maps') ||
+          app.label.contains('地圖') ||
+          app.label.toLowerCase().contains('maps');
+    }).toList();
+    return _Panel(
+      title: '導航',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(controller.gpsStatus, style: const TextStyle(fontSize: 18)),
+          const SizedBox(height: 8),
+          Text(
+            gps == null
+                ? '目前沒有定位資料'
+                : '緯度 ${gps.latitude.toStringAsFixed(5)}   經度 ${gps.longitude.toStringAsFixed(5)}',
+            style: const TextStyle(fontSize: 18),
+          ),
+          Text(
+            gps?.speedKmh == null
+                ? '時速：無資料'
+                : '時速 ${gps!.speedKmh!.toStringAsFixed(0)} km/h',
+            style: const TextStyle(fontSize: 18),
+          ),
+          const SizedBox(height: 12),
+          const Text('已安裝的地圖應用', style: TextStyle(color: CockpitColors.cyan)),
+          const SizedBox(height: 8),
+          if (maps.isEmpty)
+            const Text('這台車機沒有偵測到地圖應用', style: TextStyle(color: CockpitColors.muted)),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: maps
+                .map(
+                  (app) => FilledButton(
+                    onPressed: () => controller.launchApp(app.packageName),
+                    child: Text(app.label),
+                  ),
+                )
+                .toList(),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class MusicPage extends StatelessWidget {
+  const MusicPage({super.key, required this.controller});
+
+  final CockpitController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final musicApps = controller.installedApps.where((app) {
+      final label = app.label.toLowerCase();
+      return label.contains('音樂') ||
+          label.contains('music') ||
+          label.contains('kkbox') ||
+          label.contains('spotify') ||
+          label.contains('radio') ||
+          app.packageName.contains('kkbox') ||
+          app.packageName.contains('spotify');
+    }).toList();
+    return _Panel(
+      title: '音樂',
+      actions: [
+        OutlinedButton(
+          onPressed: () => controller.setPage(CockpitPage.bluetooth),
+          child: const Text('藍牙連線'),
+        ),
+      ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(controller.bluetoothMessage, style: const TextStyle(fontSize: 18)),
+          const SizedBox(height: 12),
+          const Text('已安裝的音樂應用', style: TextStyle(color: CockpitColors.cyan)),
+          const SizedBox(height: 8),
+          if (musicApps.isEmpty)
+            const Text('這台車機沒有偵測到音樂應用', style: TextStyle(color: CockpitColors.muted)),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: musicApps
+                .map(
+                  (app) => FilledButton(
+                    onPressed: () => controller.launchApp(app.packageName),
+                    child: Text(app.label),
+                  ),
+                )
+                .toList(),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class SettingsPage extends StatelessWidget {
+  const SettingsPage({super.key, required this.controller});
+
+  final CockpitController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return _Panel(
+      title: '設定',
+      child: ListView(
+        children: [
+          ListTile(
+            title: const Text('車機系統'),
+            subtitle: Text(
+              controller.androidSdk == null
+                  ? '目前不是 Android 車機環境'
+                  : 'Android API ${controller.androidSdk}',
+            ),
+          ),
+          ListTile(
+            title: const Text('定位'),
+            subtitle: Text(controller.gpsStatus),
+          ),
+          ListTile(
+            title: const Text('天氣城市備援'),
+            subtitle: Text(controller.manualCity),
+          ),
+          SwitchListTile(
+            title: const Text('收到連結時預設用 Brave 開啟'),
+            value: controller.preferBrave,
+            onChanged: controller.setPreferBrave,
+          ),
+          ListTile(
+            title: const Text('Brave 瀏覽器'),
+            subtitle: Text(controller.braveInstalled ? '已安裝' : '尚未安裝'),
+          ),
+          ListTile(
+            title: const Text('手機傳送 PIN'),
+            subtitle: Text(controller.pin, style: const TextStyle(fontSize: 24)),
+            trailing: FilledButton(
+              onPressed: controller.regeneratePin,
+              child: const Text('重新產生'),
+            ),
+          ),
+          ListTile(
+            title: const Text('手機傳送網址'),
+            subtitle: Text(
+              controller.receiverUrls.isEmpty
+                  ? '尚無區網位址'
+                  : controller.receiverUrls.join('\n'),
+            ),
+          ),
+          const ListTile(
+            title: Text('行駛安全'),
+            subtitle: Text('時速達到 5 km/h 時會暫停並隱藏影片。若沒有 GPS，需先確認已停車。'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Panel extends StatelessWidget {
+  const _Panel({required this.title, required this.child, this.actions = const []});
+
+  final String title;
+  final Widget child;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: CockpitColors.panel,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: CockpitColors.line),
+      ),
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(title, style: const TextStyle(color: CockpitColors.cyan, fontSize: 22)),
+              const Spacer(),
+              ...actions,
+            ],
+          ),
+          const SizedBox(height: 8),
+          Expanded(child: child),
+        ],
+      ),
+    );
+  }
+}

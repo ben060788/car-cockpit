@@ -1,0 +1,351 @@
+package tw.benxiao.mazda3_cockpit
+
+import android.Manifest
+import android.bluetooth.BluetoothA2dp
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothProfile
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.view.WindowManager
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
+import io.flutter.plugin.common.MethodChannel
+
+class MainActivity : FlutterActivity() {
+    private val methodChannelName = "tw.benxiao.mazda3_cockpit/native"
+    private val eventChannelName = "tw.benxiao.mazda3_cockpit/bluetooth"
+
+    private var eventSink: EventChannel.EventSink? = null
+    private var discoveryReceiver: BroadcastReceiver? = null
+    private var stateReceiver: BroadcastReceiver? = null
+    private var a2dp: BluetoothA2dp? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, methodChannelName)
+            .setMethodCallHandler { call, result ->
+                try {
+                    when (call.method) {
+                        "androidSdkInt" -> result.success(Build.VERSION.SDK_INT)
+                        "bluetoothStatus" -> result.success(bluetoothStatus())
+                        "bondedDevices" -> result.success(bondedDevices())
+                        "startDiscovery" -> {
+                            startDiscovery()
+                            result.success(null)
+                        }
+                        "stopDiscovery" -> {
+                            adapter()?.cancelDiscovery()
+                            result.success(null)
+                        }
+                        "pairDevice" -> {
+                            val address = call.argument<String>("address") ?: ""
+                            result.success(pairDevice(address))
+                        }
+                        "connectDevice" -> {
+                            val address = call.argument<String>("address") ?: ""
+                            result.success(connectDevice(address))
+                        }
+                        "openBluetoothSettings" -> {
+                            startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+                            result.success(null)
+                        }
+                        "launchableApps" -> result.success(launchableApps())
+                        "isPackageInstalled" -> {
+                            val packageName = call.argument<String>("packageName") ?: ""
+                            result.success(isPackageInstalled(packageName))
+                        }
+                        "launchPackage" -> {
+                            val packageName = call.argument<String>("packageName") ?: ""
+                            result.success(launchPackage(packageName))
+                        }
+                        "openUrlInPackage" -> {
+                            val url = call.argument<String>("url") ?: ""
+                            val packageName = call.argument<String>("packageName") ?: ""
+                            result.success(openUrlInPackage(url, packageName))
+                        }
+                        "bringToFront" -> {
+                            bringToFront()
+                            result.success(null)
+                        }
+                        else -> result.notImplemented()
+                    }
+                } catch (error: Exception) {
+                    result.error("native_error", error.message, null)
+                }
+            }
+
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, eventChannelName)
+            .setStreamHandler(object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    eventSink = events
+                    registerStateReceiver()
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    eventSink = null
+                }
+            })
+
+        adapter()?.getProfileProxy(this, object : BluetoothProfile.ServiceListener {
+            override fun onServiceConnected(profile: Int, proxy: BluetoothProfile?) {
+                if (profile == BluetoothProfile.A2DP) {
+                    a2dp = proxy as? BluetoothA2dp
+                }
+            }
+
+            override fun onServiceDisconnected(profile: Int) {
+                if (profile == BluetoothProfile.A2DP) {
+                    a2dp = null
+                }
+            }
+        }, BluetoothProfile.A2DP)
+    }
+
+    override fun onDestroy() {
+        unregisterDiscoveryReceiver()
+        stateReceiver?.let {
+            try {
+                unregisterReceiver(it)
+            } catch (_: Exception) {
+            }
+        }
+        super.onDestroy()
+    }
+
+    private fun adapter(): BluetoothAdapter? {
+        val manager = getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
+        return manager?.adapter ?: BluetoothAdapter.getDefaultAdapter()
+    }
+
+    private fun bluetoothStatus(): Map<String, Any?> {
+        val adapter = adapter()
+        if (adapter == null) {
+            return mapOf(
+                "available" to false,
+                "enabled" to false,
+                "message" to "這台車機沒有藍牙硬體",
+            )
+        }
+        if (!hasBluetoothPermission()) {
+            return mapOf(
+                "available" to true,
+                "enabled" to adapter.isEnabled,
+                "message" to "尚未授予藍牙權限",
+            )
+        }
+        return mapOf(
+            "available" to true,
+            "enabled" to adapter.isEnabled,
+            "message" to if (adapter.isEnabled) "藍牙已開啟" else "藍牙已關閉",
+        )
+    }
+
+    private fun bondedDevices(): List<Map<String, Any?>> {
+        val adapter = adapter() ?: return emptyList()
+        if (!hasBluetoothPermission()) {
+            return emptyList()
+        }
+        val connected = connectedAddresses()
+        return adapter.bondedDevices?.map { device ->
+            mapOf(
+                "name" to (device.name ?: "未命名裝置"),
+                "address" to device.address,
+                "bonded" to true,
+                "connected" to connected.contains(device.address),
+            )
+        } ?: emptyList()
+    }
+
+    private fun connectedAddresses(): Set<String> {
+        val profile = a2dp ?: return emptySet()
+        return try {
+            profile.connectedDevices.map { it.address }.toSet()
+        } catch (_: Exception) {
+            emptySet()
+        }
+    }
+
+    private fun startDiscovery() {
+        val adapter = adapter() ?: throw IllegalStateException("這台車機沒有藍牙硬體")
+        if (!adapter.isEnabled) {
+            throw IllegalStateException("請先開啟藍牙")
+        }
+        if (Build.VERSION.SDK_INT >= 23 &&
+            checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
+            checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED
+        ) {
+            throw IllegalStateException("搜尋附近藍牙裝置需要定位權限")
+        }
+        registerDiscoveryReceiver()
+        adapter.cancelDiscovery()
+        adapter.startDiscovery()
+    }
+
+    private fun pairDevice(address: String): Boolean {
+        val device = adapter()?.getRemoteDevice(address) ?: return false
+        return device.createBond()
+    }
+
+    private fun connectDevice(address: String): String {
+        val device = adapter()?.getRemoteDevice(address)
+            ?: return "找不到這個藍牙裝置"
+        val profile = a2dp
+        if (profile != null) {
+            try {
+                val method = profile.javaClass.getMethod("connect", BluetoothDevice::class.java)
+                val ok = method.invoke(profile, device) as? Boolean ?: false
+                if (ok) {
+                    return "已送出連線要求"
+                }
+            } catch (_: Exception) {
+                // Hidden A2DP connect is not available on every Android 9 head unit.
+            }
+        }
+        startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+        return "這台車機無法直接連線，已打開系統藍牙設定"
+    }
+
+    private fun launchableApps(): List<Map<String, String>> {
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val resolved = packageManager.queryIntentActivities(intent, 0)
+        return resolved.mapNotNull { info ->
+            val packageName = info.activityInfo?.packageName ?: return@mapNotNull null
+            if (packageName == this.packageName) {
+                return@mapNotNull null
+            }
+            val label = info.loadLabel(packageManager)?.toString() ?: packageName
+            mapOf("packageName" to packageName, "label" to label)
+        }.distinctBy { it["packageName"] }.sortedBy { it["label"] }
+    }
+
+    private fun isPackageInstalled(packageName: String): Boolean {
+        return try {
+            packageManager.getPackageInfo(packageName, 0)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun launchPackage(packageName: String): Boolean {
+        val intent = packageManager.getLaunchIntentForPackage(packageName) ?: return false
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        startActivity(intent)
+        return true
+    }
+
+    private fun openUrlInPackage(url: String, packageName: String): Boolean {
+        if (!isPackageInstalled(packageName)) {
+            return false
+        }
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+        intent.setPackage(packageName)
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return try {
+            startActivity(intent)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun bringToFront() {
+        val intent = Intent(this, MainActivity::class.java)
+        intent.addFlags(
+            Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                Intent.FLAG_ACTIVITY_NEW_TASK,
+        )
+        startActivity(intent)
+    }
+
+    private fun hasBluetoothPermission(): Boolean {
+        if (Build.VERSION.SDK_INT < 31) {
+            return true
+        }
+        return checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) ==
+            PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun registerDiscoveryReceiver() {
+        if (discoveryReceiver != null) {
+            return
+        }
+        discoveryReceiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                when (intent?.action) {
+                    BluetoothDevice.ACTION_FOUND -> {
+                        val device = if (Build.VERSION.SDK_INT >= 33) {
+                            intent.getParcelableExtra(
+                                BluetoothDevice.EXTRA_DEVICE,
+                                BluetoothDevice::class.java,
+                            )
+                        } else {
+                            @Suppress("DEPRECATION")
+                            intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
+                        } ?: return
+                        val bonded = device.bondState == BluetoothDevice.BOND_BONDED
+                        eventSink?.success(
+                            mapOf(
+                                "type" to "found",
+                                "name" to (device.name ?: "未命名裝置"),
+                                "address" to device.address,
+                                "bonded" to bonded,
+                            ),
+                        )
+                    }
+                    BluetoothAdapter.ACTION_DISCOVERY_FINISHED -> {
+                        eventSink?.success(mapOf("type" to "discoveryFinished"))
+                    }
+                }
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(BluetoothDevice.ACTION_FOUND)
+            addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED)
+        }
+        registerReceiver(discoveryReceiver, filter)
+    }
+
+    private fun unregisterDiscoveryReceiver() {
+        discoveryReceiver?.let {
+            try {
+                unregisterReceiver(it)
+            } catch (_: Exception) {
+            }
+        }
+        discoveryReceiver = null
+    }
+
+    private fun registerStateReceiver() {
+        if (stateReceiver != null) {
+            return
+        }
+        stateReceiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                eventSink?.success(mapOf("type" to "state"))
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
+            addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
+            addAction(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED)
+        }
+        registerReceiver(stateReceiver, filter)
+    }
+}
