@@ -160,6 +160,62 @@ class NativeBridge {
     return result ?? false;
   }
 
+  Future<bool> openNavigation({double? latitude, double? longitude}) async {
+    if (!isAndroid) {
+      return false;
+    }
+    try {
+      final result = await _methods.invokeMethod<bool>('openNavigation', {
+        'latitude': latitude,
+        'longitude': longitude,
+      });
+      return result ?? false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  Future<NowPlaying> mediaStatus() async {
+    if (!isAndroid) {
+      return NowPlaying.unavailable('此平台無法讀取音樂播放狀態');
+    }
+    try {
+      final result = await _methods.invokeMethod<Map<dynamic, dynamic>>('mediaStatus');
+      return NowPlaying.fromMap(Map<String, dynamic>.from(result ?? const {}));
+    } on MissingPluginException {
+      return NowPlaying.unavailable('音樂狀態模組無法使用');
+    } on PlatformException catch (error) {
+      return NowPlaying.unavailable(error.message ?? '無法讀取播放狀態');
+    }
+  }
+
+  Future<bool> mediaControl(String action) async {
+    if (!isAndroid) {
+      return false;
+    }
+    try {
+      final result = await _methods.invokeMethod<bool>('mediaControl', {'action': action});
+      return result ?? false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  Future<void> openNotificationAccessSettings() async {
+    if (!isAndroid) {
+      return;
+    }
+    try {
+      await _methods.invokeMethod<void>('openNotificationAccessSettings');
+    } on PlatformException {
+      // Some head units hide this settings page.
+    }
+  }
+
   Future<void> bringToFront() async {
     if (!isAndroid) {
       return;

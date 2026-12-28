@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../models/models.dart';
 import '../state/cockpit_controller.dart';
 import '../theme/cockpit_theme.dart';
+import 'map_panel.dart';
+import 'music_panel.dart';
 
 class BluetoothPage extends StatelessWidget {
   const BluetoothPage({super.key, required this.controller});
@@ -118,24 +120,17 @@ class NavigationPage extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(controller.gpsStatus, style: const TextStyle(fontSize: 18)),
-          const SizedBox(height: 8),
           Text(
             gps == null
                 ? '目前沒有定位資料'
                 : '緯度 ${gps.latitude.toStringAsFixed(5)}   經度 ${gps.longitude.toStringAsFixed(5)}',
-            style: const TextStyle(fontSize: 18),
+            style: const TextStyle(fontSize: 16),
           ),
-          Text(
-            gps?.speedKmh == null
-                ? '時速：無資料'
-                : '時速 ${gps!.speedKmh!.toStringAsFixed(0)} km/h',
-            style: const TextStyle(fontSize: 18),
-          ),
-          const SizedBox(height: 12),
-          const Text('已安裝的地圖應用', style: TextStyle(color: CockpitColors.cyan)),
+          const SizedBox(height: 8),
+          Expanded(child: MapPanel(controller: controller)),
           const SizedBox(height: 8),
           if (maps.isEmpty)
-            const Text('這台車機沒有偵測到地圖應用', style: TextStyle(color: CockpitColors.muted)),
+            const Text('這台裝置沒有偵測到其他地圖應用，仍可用「開啟導航」', style: TextStyle(color: CockpitColors.muted)),
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -182,6 +177,8 @@ class MusicPage extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          MusicPanel(controller: controller),
+          const SizedBox(height: 8),
           Text(controller.bluetoothMessage, style: const TextStyle(fontSize: 18)),
           const SizedBox(height: 12),
           const Text('已安裝的音樂應用', style: TextStyle(color: CockpitColors.cyan)),
@@ -228,6 +225,18 @@ class SettingsPage extends StatelessWidget {
           ListTile(
             title: const Text('定位'),
             subtitle: Text(controller.gpsStatus),
+          ),
+          ListTile(
+            title: const Text('音樂通知存取'),
+            subtitle: Text(
+              controller.nowPlaying.permissionGranted
+                  ? '已開啟，可顯示正在播放的曲名'
+                  : '尚未開啟。需要這項權限才能顯示音樂 App 或藍牙媒體的曲名。',
+            ),
+            trailing: FilledButton(
+              onPressed: controller.native.openNotificationAccessSettings,
+              child: const Text('開啟設定'),
+            ),
           ),
           ListTile(
             title: const Text('天氣城市備援'),

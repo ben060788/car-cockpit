@@ -70,6 +70,7 @@ class CockpitController extends ChangeNotifier {
   bool externalVideoActive = false;
   bool inAppPlayerVisible = false;
   List<FuelFill> fuelFills = [];
+  NowPlaying nowPlaying = NowPlaying.unavailable('正在讀取播放狀態');
   int? androidSdk;
   DateTime now = DateTime.now();
 
@@ -140,8 +141,10 @@ class CockpitController extends ChangeNotifier {
     });
     _clock = Timer.periodic(const Duration(seconds: 1), (_) {
       now = DateTime.now();
+      refreshMedia();
       notifyListeners();
     });
+    await refreshMedia();
     notifyListeners();
   }
 
@@ -384,6 +387,40 @@ class CockpitController extends ChangeNotifier {
     fuelFills.removeWhere((item) => item.id == id);
     await fuelStore.save(fuelFills);
     notifyListeners();
+  }
+
+  Future<void> refreshMedia() async {
+    nowPlaying = await native.mediaStatus();
+  }
+
+  Future<void> mediaPlayPause() async {
+    await native.mediaControl('playPause');
+    await refreshMedia();
+    notifyListeners();
+  }
+
+  Future<void> mediaNext() async {
+    await native.mediaControl('next');
+    await refreshMedia();
+    notifyListeners();
+  }
+
+  Future<void> mediaPrevious() async {
+    await native.mediaControl('previous');
+    await refreshMedia();
+    notifyListeners();
+  }
+
+  Future<void> openNavigation() async {
+    final fix = gps;
+    final opened = await native.openNavigation(
+      latitude: fix?.latitude ?? (storesReady ? settings.manualLat : null),
+      longitude: fix?.longitude ?? (storesReady ? settings.manualLon : null),
+    );
+    if (!opened) {
+      banner = '無法開啟導航，請確認已安裝地圖應用';
+      notifyListeners();
+    }
   }
 
   void clearBanner() {

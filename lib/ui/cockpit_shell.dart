@@ -259,9 +259,15 @@ class _AppDock extends StatelessWidget {
                 width: 92,
                 child: FilledButton(
                   style: FilledButton.styleFrom(
-                    backgroundColor:
-                        missingBrave ? const Color(0xFF3A2A2A) : CockpitColors.panelAlt,
+                    backgroundColor: missingBrave
+                        ? CockpitColors.soulRed
+                        : const Color(0xFF1F5F8B),
+                    foregroundColor: Colors.white,
                     padding: EdgeInsets.zero,
+                    textStyle: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                   onPressed: () => controller.launchApp(app.packageName),
                   child: Text(

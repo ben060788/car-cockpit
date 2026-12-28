@@ -11,10 +11,12 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.view.KeyEvent
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -80,6 +82,23 @@ class MainActivity : FlutterActivity() {
                         }
                         "bringToFront" -> {
                             bringToFront()
+                            result.success(null)
+                        }
+                        "openNavigation" -> {
+                            val lat = call.argument<Double>("latitude")
+                            val lon = call.argument<Double>("longitude")
+                            result.success(openNavigation(lat, lon))
+                        }
+                        "mediaStatus" -> {
+                            MediaNotificationListener.refresh(this)
+                            result.success(MediaSessionStore.snapshot)
+                        }
+                        "mediaControl" -> {
+                            val action = call.argument<String>("action") ?: ""
+                            result.success(mediaControl(action))
+                        }
+                        "openNotificationAccessSettings" -> {
+                            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
                             result.success(null)
                         }
                         else -> result.notImplemented()
@@ -262,6 +281,68 @@ class MainActivity : FlutterActivity() {
         } catch (_: Exception) {
             false
         }
+    }
+
+    private fun openNavigation(latitude: Double?, longitude: Double?): Boolean {
+        val intents = mutableListOf<Intent>()
+        if (latitude != null && longitude != null) {
+            intents.add(Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=$latitude,$longitude")))
+            intents.add(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$latitude,$longitude?q=$latitude,$longitude")))
+            intents.add(
+                Intent(
+                    Intent.ACTION_VIEW,
+                    Uri.parse("https://www.google.com/maps/search/?api=1&query=$latitude,$longitude"),
+                ),
+            )
+        } else {
+            intents.add(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0")))
+            intents.add(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps")))
+        }
+        for (intent in intents) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            try {
+                startActivity(intent)
+                return true
+            } catch (_: Exception) {
+                // Try the next maps intent if this head unit cannot handle it.
+            }
+        }
+        return false
+    }
+
+    private fun mediaControl(action: String): Boolean {
+        MediaNotificationListener.refresh(this)
+        val controller = MediaSessionStore.controller
+        if (controller != null) {
+            try {
+                when (action) {
+                    "playPause" -> {
+                        val playing = MediaSessionStore.snapshot["isPlaying"] == true
+                        if (playing) {
+                            controller.transportControls.pause()
+                        } else {
+                            controller.transportControls.play()
+                        }
+                    }
+                    "next" -> controller.transportControls.skipToNext()
+                    "previous" -> controller.transportControls.skipToPrevious()
+                    else -> return false
+                }
+                return true
+            } catch (_: Exception) {
+                // Fall through to media key events.
+            }
+        }
+        val keyCode = when (action) {
+            "playPause" -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+            "next" -> KeyEvent.KEYCODE_MEDIA_NEXT
+            "previous" -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+            else -> return false
+        }
+        val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+        audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
+        return true
     }
 
     private fun bringToFront() {

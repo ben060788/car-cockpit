@@ -16,6 +16,8 @@ void main() {
     expect(find.text('MAZDA3'), findsOneWidget);
     expect(find.text('儀表'), findsOneWidget);
     expect(find.text('油耗'), findsOneWidget);
+    expect(find.text('開啟導航'), findsOneWidget);
+    expect(find.text('音樂'), findsWidgets);
     expect(find.textContaining('Brave'), findsWidgets);
 
     await tester.pumpWidget(const SizedBox.shrink());

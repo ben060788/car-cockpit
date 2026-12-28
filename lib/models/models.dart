@@ -201,6 +201,54 @@ class FuelSummary {
   final bool hasOpenInterval;
 }
 
+class NowPlaying {
+  const NowPlaying({
+    required this.permissionGranted,
+    required this.hasSession,
+    required this.isPlaying,
+    required this.title,
+    required this.artist,
+    required this.appName,
+    required this.packageName,
+    required this.message,
+  });
+
+  final bool permissionGranted;
+  final bool hasSession;
+  final bool isPlaying;
+  final String title;
+  final String artist;
+  final String appName;
+  final String packageName;
+  final String message;
+
+  factory NowPlaying.unavailable(String message) {
+    return NowPlaying(
+      permissionGranted: false,
+      hasSession: false,
+      isPlaying: false,
+      title: '',
+      artist: '',
+      appName: '',
+      packageName: '',
+      message: message,
+    );
+  }
+
+  factory NowPlaying.fromMap(Map<String, dynamic> map) {
+    return NowPlaying(
+      permissionGranted: map['permissionGranted'] == true,
+      hasSession: map['hasSession'] == true,
+      isPlaying: map['isPlaying'] == true,
+      title: map['title'] as String? ?? '',
+      artist: map['artist'] as String? ?? '',
+      appName: map['appName'] as String? ?? '',
+      packageName: map['packageName'] as String? ?? '',
+      message: map['message'] as String? ?? '',
+    );
+  }
+}
+
 enum CockpitPage { instruments, navigation, music, video, fuel, bluetooth, settings }
 
 enum VideoOpenMode { brave, inApp }
