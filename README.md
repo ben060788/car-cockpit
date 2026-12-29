@@ -1,4 +1,4 @@
-# 馬自達3 座艙
+# 客製化座艙
 
 給 Android 車機使用的橫向座艙 App。介面為繁體中文：上方狀態列、側邊選單（可放左側或右側）、中央地圖與音樂、天氣面板、底部應用快捷列。
 
@@ -19,7 +19,7 @@
 3. 用檔案管理 App 點選 APK 並安裝。
 4. 第一次開啟時，請允許定位權限。GPS 時速、地圖位置、天氣定位、以及 Android 9 搜尋附近藍牙裝置都需要這項權限。
 5. 若要顯示 KKBOX、Spotify、YouTube Music 或藍牙媒體的曲名，以及導航王或 Google 地圖的轉向指引，請開啟通知存取：
-   - Android 9：設定 → 應用程式與通知 → 特殊應用程式存取權 → 通知存取權 → 馬自達3座艙
+   - Android 9：設定 → 應用程式與通知 → 特殊應用程式存取權 → 通知存取權 → 客製化座艙
    - 也可在 App 的「設定」或音樂面板按「開啟通知存取設定」
    - 沒有這項權限時，仍可用播放控制鍵，但不會顯示曲名，也不會顯示導航指引
 6. 若車機有藍牙，也請確認系統藍牙已開啟。
@@ -29,7 +29,7 @@
    - `update.json` 格式見 `update-manifest.example.json`，`versionCode` 必須比車機上的版本大
    - 若有新版，App 會下載 APK，並確認 application ID 與簽章相同後，打開系統安裝畫面
    - Android 不允許一般 App 在未確認的情況下自行安裝，所以仍需在系統畫面按一次確認
-   - 第一次使用時，若系統要求，請允許「馬自達3座艙」安裝未知應用
+   - 第一次使用時，若系統要求，請允許「客製化座艙」安裝未知應用
    - 新 APK 必須使用同一個 application ID 與同一把簽章金鑰，才能覆蓋安裝並保留資料
    - 這個儲存庫必須是公開的，車機才能在沒有 GitHub 登入的情況下下載 Release
    - 目前車機若還是舊版，需要先手動安裝一次會檢查 `ben060788/car-cockpit` 的版本，之後才能自動抓 Release
@@ -39,8 +39,8 @@
 ## 發佈 GitHub 更新
 
 1. 使用同一個 application ID `tw.benxiao.mazda3_cockpit` 與同一把簽章金鑰建立新的 APK。
-2. 提高 `pubspec.yaml` 的版本，例如 `1.4.1+13`。`+` 後面的數字就是 `versionCode`，必須比上一版大。
-3. 在公開儲存庫 `ben060788/car-cockpit` 建立 Release，標籤例如 `v1.4.1`。
+2. 提高 `pubspec.yaml` 的版本，例如 `1.4.2+14`。`+` 後面的數字就是 `versionCode`，必須比上一版大。
+3. 在公開儲存庫 `ben060788/car-cockpit` 建立 Release，標籤例如 `v1.4.2`。
 4. 附上兩個檔案：
    - `mazda3-cockpit.apk`
    - `update.json`，內容包含 `versionCode`、`versionName`、`apkUrl`

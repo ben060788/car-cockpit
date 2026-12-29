@@ -56,7 +56,7 @@
     </queries>
 
     <application
-        android:label="馬自達3座艙"
+        android:label="客製化座艙"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:usesCleartextTraffic="true"

@@ -45,7 +45,7 @@ class _Mazda3CockpitAppState extends State<Mazda3CockpitApp> {
         final light = !controller.nightMode && controller.useLightTheme;
         CockpitColors.apply(light ? CockpitPalette.day : CockpitPalette.dark);
         return MaterialApp(
-          title: '馬自達3 座艙',
+          title: '客製化座艙',
           debugShowCheckedModeBanner: false,
           theme: buildCockpitTheme(light: light),
           home: CockpitShell(controller: controller),

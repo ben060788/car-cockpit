@@ -241,7 +241,7 @@ class LinkReceiver {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>傳送到馬自達3車機</title>
+  <title>傳送到客製化座艙</title>
   <style>
     body { font-family: sans-serif; background:#0b1220; color:#e8eefc; margin:0; padding:24px; }
     h1 { font-size: 28px; }
