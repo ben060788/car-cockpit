@@ -75,13 +75,18 @@ class AltitudeReadout extends StatelessWidget {
             ),
             const Spacer(),
             if (altitude == null)
-              const Text(
-                '無高度資料',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: CockpitColors.muted,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
+              const FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  '無高度資料',
+                  maxLines: 1,
+                  softWrap: false,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: CockpitColors.muted,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               )
             else ...[
@@ -114,6 +119,30 @@ class AltitudeReadout extends StatelessWidget {
   }
 }
 
+TextPainter _fitSingleLine(
+  String text, {
+  required double maxWidth,
+  required TextStyle style,
+}) {
+  var fontSize = style.fontSize ?? 13;
+  late TextPainter painter;
+  while (true) {
+    painter = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: style.copyWith(fontSize: fontSize),
+      ),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+      ellipsis: '…',
+    )..layout(maxWidth: math.max(0, maxWidth));
+    if (!painter.didExceedMaxLines || fontSize <= 7) {
+      return painter;
+    }
+    fontSize -= 0.5;
+  }
+}
+
 String altitudeSemanticsLabel(double? altitudeM) {
   if (altitudeM == null) {
     return '無高度資料';
@@ -136,7 +165,11 @@ class CompassDial extends StatelessWidget {
 }
 
 class AttitudeIndicator extends StatelessWidget {
-  const AttitudeIndicator({super.key, required this.pitchDeg, required this.rollDeg});
+  const AttitudeIndicator({
+    super.key,
+    required this.pitchDeg,
+    required this.rollDeg,
+  });
 
   final double? pitchDeg;
   final double? rollDeg;
@@ -145,9 +178,13 @@ class AttitudeIndicator extends StatelessWidget {
   Widget build(BuildContext context) {
     if (pitchDeg == null || rollDeg == null) {
       return const Center(
-        child: Text(
-          '此車機沒有姿態感測器',
-          style: TextStyle(color: CockpitColors.muted, fontSize: 16),
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: 6),
+          child: Text(
+            '此車機沒有姿態感測器',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: CockpitColors.muted, fontSize: 14),
+          ),
         ),
       );
     }
@@ -180,7 +217,10 @@ class _TapePainter extends CustomPainter {
       ..color = CockpitColors.line
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2;
-    final rect = RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(16));
+    final rect = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      const Radius.circular(16),
+    );
     canvas.drawRRect(rect, bg);
     canvas.drawRRect(rect, border);
 
@@ -194,16 +234,21 @@ class _TapePainter extends CustomPainter {
     title.paint(canvas, Offset((size.width - title.width) / 2, 8));
 
     if (value == null) {
-      final missing = TextPainter(
-        text: TextSpan(
-          text: missingText,
-          style: const TextStyle(color: CockpitColors.muted, fontSize: 13),
+      final missing = _fitSingleLine(
+        missingText,
+        maxWidth: size.width - 8,
+        style: const TextStyle(
+          color: CockpitColors.muted,
+          fontSize: 13,
+          fontWeight: FontWeight.w700,
         ),
-        textDirection: TextDirection.ltr,
-      )..layout(maxWidth: size.width - 8);
+      );
       missing.paint(
         canvas,
-        Offset((size.width - missing.width) / 2, size.height / 2 - 8),
+        Offset(
+          (size.width - missing.width) / 2,
+          size.height / 2 - missing.height / 2,
+        ),
       );
       return;
     }
@@ -237,7 +282,11 @@ class _TapePainter extends CustomPainter {
     }
 
     final box = RRect.fromRectAndRadius(
-      Rect.fromCenter(center: Offset(size.width / 2, centerY), width: size.width - 10, height: 42),
+      Rect.fromCenter(
+        center: Offset(size.width / 2, centerY),
+        width: size.width - 10,
+        height: 42,
+      ),
       const Radius.circular(8),
     );
     canvas.drawRRect(box, Paint()..color = const Color(0xFF1D4E78));
@@ -295,13 +344,11 @@ class _CompassPainter extends CustomPainter {
 
     final heading = headingDeg;
     if (heading == null) {
-      final missing = TextPainter(
-        text: const TextSpan(
-          text: '無航向資料',
-          style: TextStyle(color: CockpitColors.muted, fontSize: 18),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
+      final missing = _fitSingleLine(
+        '無航向資料',
+        maxWidth: size.width - 16,
+        style: const TextStyle(color: CockpitColors.muted, fontSize: 18),
+      );
       missing.paint(
         canvas,
         Offset(center.dx - missing.width / 2, center.dy - missing.height / 2),
@@ -314,7 +361,10 @@ class _CompassPainter extends CustomPainter {
     const labels = {0: 'N', 90: 'E', 180: 'S', 270: 'W'};
     for (var deg = 0; deg < 360; deg += 30) {
       final rad = (deg - 90) * math.pi / 180;
-      final outer = Offset(math.cos(rad) * (radius - 6), math.sin(rad) * (radius - 6));
+      final outer = Offset(
+        math.cos(rad) * (radius - 6),
+        math.sin(rad) * (radius - 6),
+      );
       final inner = Offset(
         math.cos(rad) * (radius - (deg % 90 == 0 ? 22 : 14)),
         math.sin(rad) * (radius - (deg % 90 == 0 ? 22 : 14)),
@@ -367,7 +417,10 @@ class _CompassPainter extends CustomPainter {
       ),
       textDirection: TextDirection.ltr,
     )..layout();
-    tp.paint(canvas, Offset(center.dx - tp.width / 2, center.dy - tp.height / 2));
+    tp.paint(
+      canvas,
+      Offset(center.dx - tp.width / 2, center.dy - tp.height / 2),
+    );
   }
 
   @override
@@ -390,7 +443,12 @@ class _AttitudePainter extends CustomPainter {
     canvas.rotate(-rollDeg * math.pi / 180);
     final pitchOffset = pitchDeg * 3;
     canvas.drawRect(
-      Rect.fromLTWH(-size.width, -size.height + pitchOffset, size.width * 2, size.height),
+      Rect.fromLTWH(
+        -size.width,
+        -size.height + pitchOffset,
+        size.width * 2,
+        size.height,
+      ),
       Paint()..color = const Color(0xFF3E7CB1),
     );
     canvas.drawRect(

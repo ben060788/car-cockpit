@@ -18,7 +18,9 @@ class HomeSidePanel extends StatelessWidget {
     final layout = CockpitLayout.of(context);
     return Container(
       decoration: cockpitPanelDecoration(),
-      padding: EdgeInsets.all(layout.short ? 8 : 10),
+      padding: EdgeInsets.all(
+        layout.short ? 6 : (layout.size.height < 560 ? 8 : 10),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -136,47 +138,80 @@ class _ParkingBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final spot = controller.parkingSpot;
+    final short = CockpitLayout.of(context).short;
     final time = spot == null
         ? ''
         : '${spot.recordedAt.hour.toString().padLeft(2, '0')}:${spot.recordedAt.minute.toString().padLeft(2, '0')}';
+    final detail = spot == null
+        ? '尚未記住車位'
+        : '${spot.automatic ? '自動' : '手動'}  $time\n${spot.latitude.toStringAsFixed(5)}, ${spot.longitude.toStringAsFixed(5)}';
+    final remember = SizedBox(
+      width: double.infinity,
+      height: 48,
+      child: FilledButton(
+        onPressed: () => controller.rememberParking(),
+        child: const Text('記住車位'),
+      ),
+    );
+    final compactButton = OutlinedButton.styleFrom(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      minimumSize: const Size(48, 48),
+      textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+    );
+    final navigate = SizedBox(
+      height: 48,
+      child: OutlinedButton(
+        style: short ? compactButton : null,
+        onPressed: spot == null ? null : controller.openParkingNavigation,
+        child: Text(short ? '導航' : '導航到車位', maxLines: 1),
+      ),
+    );
+    final showMap = SizedBox(
+      height: 48,
+      child: OutlinedButton(
+        style: short ? compactButton : null,
+        onPressed: spot == null
+            ? null
+            : () => controller.setPage(CockpitPage.navigation),
+        child: Text(short ? '地圖' : '在地圖查看', maxLines: 1),
+      ),
+    );
+    if (short) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            detail,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: CockpitColors.text, fontSize: 12),
+          ),
+          const Spacer(),
+          remember,
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(child: navigate),
+              const SizedBox(width: 4),
+              Expanded(child: showMap),
+            ],
+          ),
+        ],
+      );
+    }
     return ListView(
       padding: EdgeInsets.zero,
       children: [
         Text(
-          spot == null
-              ? '尚未記住車位'
-              : '${spot.automatic ? '自動' : '手動'}  $time\n${spot.latitude.toStringAsFixed(5)}, ${spot.longitude.toStringAsFixed(5)}',
+          detail,
           style: const TextStyle(color: CockpitColors.text, fontSize: 13),
         ),
         const SizedBox(height: 8),
-        SizedBox(
-          width: double.infinity,
-          height: 48,
-          child: FilledButton(
-            onPressed: () => controller.rememberParking(),
-            child: const Text('記住車位'),
-          ),
-        ),
+        remember,
         const SizedBox(height: 6),
-        SizedBox(
-          width: double.infinity,
-          height: 48,
-          child: OutlinedButton(
-            onPressed: spot == null ? null : controller.openParkingNavigation,
-            child: const Text('導航到車位'),
-          ),
-        ),
+        SizedBox(width: double.infinity, child: navigate),
         const SizedBox(height: 6),
-        SizedBox(
-          width: double.infinity,
-          height: 48,
-          child: OutlinedButton(
-            onPressed: spot == null
-                ? null
-                : () => controller.setPage(CockpitPage.navigation),
-            child: const Text('在地圖查看'),
-          ),
-        ),
+        SizedBox(width: double.infinity, child: showMap),
       ],
     );
   }
