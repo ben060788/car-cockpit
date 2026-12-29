@@ -23,7 +23,6 @@ import android.os.Bundle
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import java.io.File
-import java.security.MessageDigest
 import android.view.KeyEvent
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
@@ -454,7 +453,7 @@ class MainActivity : FlutterActivity() {
         if (!file.exists()) {
             return mapOf("ok" to false, "message" to "找不到下載的更新檔")
         }
-        val archive = packageManager.getPackageArchiveInfo(path, signingFlags())
+        val archive = readArchiveInfo(path)
             ?: return mapOf("ok" to false, "message" to "更新檔不是有效的 APK")
         archive.applicationInfo?.sourceDir = path
         archive.applicationInfo?.publicSourceDir = path
@@ -471,8 +470,14 @@ class MainActivity : FlutterActivity() {
         if (archiveCode <= current) {
             return mapOf("ok" to false, "message" to "下載的版本沒有比較新")
         }
-        val currentInfo = packageManager.getPackageInfo(packageName, signingFlags())
-        if (signingSha256(archive) != signingSha256(currentInfo)) {
+        val currentInfo = try {
+            packageManager.getPackageInfo(packageName, signingFlags())
+        } catch (_: Exception) {
+            null
+        }
+        val archiveHashes = archiveSignerHashes(path, archive)
+        val currentHashes = if (currentInfo != null) signerHashes(currentInfo) else emptySet()
+        if (ApkSignatures.compare(archiveHashes, currentHashes) == SignatureDecision.MISMATCH) {
             return mapOf("ok" to false, "message" to "更新檔簽章與目前安裝的版本不同")
         }
         if (!canInstallPackages()) {
@@ -490,24 +495,70 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun signingFlags(): Int {
+        // Android 9 and 10 collect archive certificates only when GET_SIGNATURES
+        // is set. GET_SIGNING_CERTIFICATES alone leaves signingInfo null.
         return if (Build.VERSION.SDK_INT >= 28) {
-            PackageManager.GET_SIGNING_CERTIFICATES
+            PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES
         } else {
             @Suppress("DEPRECATION")
             PackageManager.GET_SIGNATURES
         }
     }
 
-    private fun signingSha256(info: android.content.pm.PackageInfo): String? {
-        val signatures = if (Build.VERSION.SDK_INT >= 28) {
-            info.signingInfo?.apkContentsSigners
-        } else {
-            @Suppress("DEPRECATION")
-            info.signatures
+    private fun readArchiveInfo(path: String): android.content.pm.PackageInfo? {
+        val combined = try {
+            packageManager.getPackageArchiveInfo(path, signingFlags())
+        } catch (_: Exception) {
+            null
         }
-        val first = signatures?.firstOrNull() ?: return null
-        val digest = MessageDigest.getInstance("SHA-256").digest(first.toByteArray())
-        return digest.joinToString("") { byte -> "%02x".format(byte) }
+        if (combined != null) {
+            return combined
+        }
+        return try {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageArchiveInfo(path, PackageManager.GET_SIGNATURES)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun archiveSignerHashes(
+        path: String,
+        archive: android.content.pm.PackageInfo,
+    ): Set<String> {
+        val fromPackage = signerHashes(archive)
+        if (fromPackage.isNotEmpty()) {
+            return fromPackage
+        }
+        @Suppress("DEPRECATION")
+        val legacy = try {
+            packageManager.getPackageArchiveInfo(path, PackageManager.GET_SIGNATURES)
+        } catch (_: Exception) {
+            null
+        }
+        val fromLegacy = if (legacy != null) signerHashes(legacy) else emptySet()
+        if (fromLegacy.isNotEmpty()) {
+            return fromLegacy
+        }
+        return ApkSignatures.hashesFromApkFile(File(path))
+    }
+
+    private fun signerHashes(info: android.content.pm.PackageInfo): Set<String> {
+        return try {
+            val certificates = linkedSetOf<ByteArray>()
+            if (Build.VERSION.SDK_INT >= 28) {
+                val signingInfo = info.signingInfo
+                signingInfo?.apkContentsSigners?.forEach { certificates += it.toByteArray() }
+                if (signingInfo != null && !signingInfo.hasMultipleSigners()) {
+                    signingInfo.signingCertificateHistory?.forEach { certificates += it.toByteArray() }
+                }
+            }
+            @Suppress("DEPRECATION")
+            info.signatures?.forEach { certificates += it.toByteArray() }
+            ApkSignatures.hashesFromCertificateBytes(certificates)
+        } catch (_: Exception) {
+            emptySet()
+        }
     }
 
     private fun bringToFront() {

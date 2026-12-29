@@ -15,4 +15,9 @@ void main() {
     expect(resolveLightTheme(ThemePreference.light, night), isTrue);
     expect(resolveLightTheme(ThemePreference.dark, night), isFalse);
   });
+
+  test('status bar says 日間 in light mode and 夜間 in dark mode', () {
+    expect(statusPeriodLabel(true), '日間');
+    expect(statusPeriodLabel(false), '夜間');
+  });
 }

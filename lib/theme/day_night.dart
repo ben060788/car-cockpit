@@ -23,6 +23,9 @@ bool resolveLightTheme(ThemePreference preference, [DateTime? now]) {
   }
 }
 
+/// Status-bar label for the night HUD button. Light mode must not say 夜間.
+String statusPeriodLabel(bool lightTheme) => lightTheme ? '日間' : '夜間';
+
 String themePreferenceLabel(ThemePreference preference) {
   switch (preference) {
     case ThemePreference.auto:

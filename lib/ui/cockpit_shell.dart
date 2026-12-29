@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/models.dart';
 import '../state/cockpit_controller.dart';
 import '../theme/cockpit_theme.dart';
+import '../theme/day_night.dart';
 
 import 'dashboard_view.dart';
 import 'fuel_page.dart';
@@ -201,8 +202,9 @@ class _StatusBar extends StatelessWidget {
           SizedBox(
             height: 48,
             child: TextButton(
+              key: const Key('night-mode-button'),
               onPressed: () => controller.setNightMode(true),
-              child: Text('夜間'),
+              child: Text(statusPeriodLabel(controller.useLightTheme)),
             ),
           ),
           Text(

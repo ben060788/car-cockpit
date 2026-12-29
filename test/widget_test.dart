@@ -58,7 +58,7 @@ void main() {
     expect(find.byTooltip('儀表'), findsOneWidget);
     expect(find.byTooltip('開啟導航'), findsOneWidget);
     expect(find.byTooltip('回到目前位置'), findsOneWidget);
-    expect(find.text('夜間'), findsOneWidget);
+    expect(find.byKey(const Key('night-mode-button')), findsOneWidget);
     expect(find.text('時速'), findsOneWidget);
     expect(find.byType(FlutterMap), findsOneWidget);
     expect(find.byIcon(Icons.play_circle), findsOneWidget);
@@ -99,13 +99,13 @@ void main() {
       }
     }
 
-    await tester.tap(find.text('夜間'));
+    await tester.tap(find.byKey(const Key('night-mode-button')));
     await tester.pump();
     expect(find.text('夜間模式'), findsOneWidget);
     expect(find.text('離開夜間'), findsOneWidget);
     await tester.tap(find.text('離開夜間'));
     await tester.pump();
-    expect(find.text('夜間'), findsOneWidget);
+    expect(find.byKey(const Key('night-mode-button')), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -297,7 +297,7 @@ void main() {
     expect(find.text('MAZDA3'), findsOneWidget);
     expect(find.text('儀表'), findsOneWidget);
     expect(find.text('開啟導航'), findsOneWidget);
-    expect(find.text('夜間'), findsOneWidget);
+    expect(find.byKey(const Key('night-mode-button')), findsOneWidget);
     expect(find.byType(FlutterMap), findsOneWidget);
     expect(find.byIcon(Icons.play_circle), findsOneWidget);
     expect(find.textContaining('Brave'), findsWidgets);
@@ -328,7 +328,7 @@ void main() {
     expect(find.byIcon(Icons.play_circle), findsOneWidget);
     expect(find.text('天氣'), findsOneWidget);
     expect(find.byType(AltitudeTape), findsOneWidget);
-    expect(find.text('夜間'), findsOneWidget);
+    expect(find.byKey(const Key('night-mode-button')), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -518,5 +518,38 @@ void main() {
         await tester.pump(const Duration(milliseconds: 200));
       }
     }
+  });
+
+  testWidgets('status bar says 日間 in light mode and 夜間 in dark mode', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(1024, 600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = CockpitController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildCockpitTheme(light: true),
+        home: CockpitShell(controller: controller),
+      ),
+    );
+    controller.themePreference = ThemePreference.light;
+    controller.notifyListeners();
+    await tester.pump();
+    expect(find.text('日間'), findsOneWidget);
+    expect(find.text('夜間'), findsNothing);
+
+    controller.themePreference = ThemePreference.dark;
+    controller.notifyListeners();
+    await tester.pump();
+    expect(find.text('夜間'), findsOneWidget);
+    expect(find.text('日間'), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
   });
 }
