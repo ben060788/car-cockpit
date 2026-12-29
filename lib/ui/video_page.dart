@@ -116,7 +116,7 @@ class _VideoPageState extends State<VideoPage> {
           ),
           if (!layout.short) ...[
             const SizedBox(height: 6),
-            const Text(
+            Text(
               '手機請連上與車機相同的網路，開啟下方網址並輸入 PIN。預設會用 Brave 播放。',
               style: TextStyle(color: CockpitColors.muted, fontSize: 14),
             ),
@@ -136,23 +136,23 @@ class _VideoPageState extends State<VideoPage> {
           Text(
             'PIN：${controller.pin}',
             style: TextStyle(
-              color: Colors.white,
+              color: CockpitColors.text,
               fontSize: layout.short ? 16 : 28,
               fontWeight: FontWeight.w800,
             ),
           ),
           if (controller.receiverError != null)
-            Text(controller.receiverError!, style: const TextStyle(color: CockpitColors.warn)),
+            Text(controller.receiverError!, style: TextStyle(color: CockpitColors.warn)),
           SizedBox(height: layout.short ? 4 : 8),
           Row(
             children: [
               Expanded(
                 child: TextField(
                   controller: _linkController,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     hintText: '在車機直接輸入連結',
                     filled: true,
-                    fillColor: Color(0xFF0C1A2A),
+                    fillColor: CockpitColors.panelAlt,
                     isDense: true,
                   ),
                 ),
@@ -162,7 +162,7 @@ class _VideoPageState extends State<VideoPage> {
                 height: 48,
                 child: FilledButton(
                   onPressed: () => _open(VideoOpenMode.brave),
-                  child: const Text('用 Brave 開啟'),
+                  child: Text('用 Brave 開啟'),
                 ),
               ),
               const SizedBox(width: 8),
@@ -170,7 +170,7 @@ class _VideoPageState extends State<VideoPage> {
                 height: 48,
                 child: OutlinedButton(
                   onPressed: () => _open(VideoOpenMode.inApp),
-                  child: const Text('內建播放'),
+                  child: Text('內建播放'),
                 ),
               ),
             ],
@@ -181,7 +181,7 @@ class _VideoPageState extends State<VideoPage> {
               '待播連結：${controller.pendingLink}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: CockpitColors.text),
+              style: TextStyle(color: CockpitColors.text),
             ),
           ],
           SizedBox(height: layout.short ? 4 : 8),
@@ -198,12 +198,12 @@ class _VideoPageState extends State<VideoPage> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(reason, style: const TextStyle(color: CockpitColors.warn, fontSize: 20)),
+            Text(reason, style: TextStyle(color: CockpitColors.warn, fontSize: 20)),
             const SizedBox(height: 12),
             if (!controller.safety.gpsAvailable || controller.gps?.speedKmh == null)
               FilledButton(
                 onPressed: controller.confirmParked,
-                child: const Text('我已停車，可以看影片'),
+                child: Text('我已停車，可以看影片'),
               ),
           ],
         ),
@@ -215,13 +215,13 @@ class _VideoPageState extends State<VideoPage> {
           controller.braveInstalled
               ? '停車後可用 Brave 或內建播放器觀看'
               : '尚未安裝 Brave，可改用內建播放器',
-          style: const TextStyle(color: CockpitColors.muted, fontSize: 18),
+          style: TextStyle(color: CockpitColors.muted, fontSize: 18),
         ),
       );
     }
     if (_playerError != null) {
       return Center(
-        child: Text(_playerError!, style: const TextStyle(color: CockpitColors.warn, fontSize: 18)),
+        child: Text(_playerError!, style: TextStyle(color: CockpitColors.warn, fontSize: 18)),
       );
     }
     if (_web != null) {
@@ -267,7 +267,7 @@ class _VideoPageState extends State<VideoPage> {
         ],
       );
     }
-    return const Center(child: CircularProgressIndicator());
+    return Center(child: CircularProgressIndicator());
   }
 
   Widget _pictureGate({
@@ -288,7 +288,7 @@ class _VideoPageState extends State<VideoPage> {
                 child: Text(
                   '$reason\n播放位置會保留，停車後畫面會回來。',
                   textAlign: TextAlign.center,
-                  style: const TextStyle(color: CockpitColors.warn, fontSize: 18),
+                  style: TextStyle(color: CockpitColors.warn, fontSize: 18),
                 ),
               ),
             ),

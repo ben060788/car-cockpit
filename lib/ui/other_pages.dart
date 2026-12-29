@@ -4,9 +4,11 @@ import '../models/models.dart';
 import '../services/speed_warning.dart';
 import '../state/cockpit_controller.dart';
 import '../theme/cockpit_theme.dart';
+import '../theme/day_night.dart';
 import 'layout_metrics.dart';
 import 'map_panel.dart';
 import 'music_panel.dart';
+import 'nav_guidance_panel.dart';
 
 class BluetoothPage extends StatelessWidget {
   const BluetoothPage({super.key, required this.controller});
@@ -42,7 +44,7 @@ class BluetoothPage extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 8),
-          const Text('已配對裝置', style: TextStyle(color: CockpitColors.cyan, fontSize: 16)),
+          Text('已配對裝置', style: TextStyle(color: CockpitColors.cyan, fontSize: 16)),
           Expanded(
             child: Material(
               color: Colors.transparent,
@@ -56,7 +58,7 @@ class BluetoothPage extends StatelessWidget {
                       onConnect: () => controller.connect(device.address),
                     )),
                 const SizedBox(height: 8),
-                const Text('附近裝置', style: TextStyle(color: CockpitColors.cyan, fontSize: 16)),
+                Text('附近裝置', style: TextStyle(color: CockpitColors.cyan, fontSize: 16)),
                 if (controller.nearby.isEmpty)
                   const ListTile(title: Text('尚未發現附近裝置')),
                 ...controller.nearby.map((device) => _DeviceTile(
@@ -111,31 +113,42 @@ class NavigationPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final gps = controller.gps;
     final maps = controller.installedApps.where((app) {
       return app.packageName.contains('maps') ||
+          app.packageName.contains('kingwaytek') ||
+          app.packageName.contains('naviking') ||
           app.label.contains('地圖') ||
+          app.label.contains('導航') ||
           app.label.toLowerCase().contains('maps');
     }).toList();
-    return _Panel(
-      title: '導航',
+    final layout = CockpitLayout.of(context);
+    return Container(
+      decoration: cockpitPanelDecoration(),
+      padding: EdgeInsets.all(layout.short ? 6 : 8),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            gps == null
-                ? controller.gpsStatus
-                : '緯度 ${gps.latitude.toStringAsFixed(5)}   經度 ${gps.longitude.toStringAsFixed(5)}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 14),
-          ),
-          const SizedBox(height: 6),
-          Expanded(child: MapPanel(controller: controller)),
-          if (maps.isNotEmpty) ...[
+          if (controller.navGuidance.active) ...[
+            NavGuidanceCard(guidance: controller.navGuidance),
+            SizedBox(height: layout.short ? 4 : 6),
+          ] else if (!controller.navGuidance.permissionGranted && !layout.short) ...[
+            Text(
+              '開啟通知存取後，可在這裡顯示導航王或 Google 地圖的轉彎指引',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: CockpitColors.muted, fontSize: 12),
+            ),
             const SizedBox(height: 6),
+          ],
+          Expanded(
+            child: MapPanel(
+              controller: controller,
+              denseHeader: true,
+            ),
+          ),
+          if (maps.isNotEmpty) ...[
+            const SizedBox(height: 4),
             SizedBox(
-              height: 48,
+              height: layout.short ? 36 : 40,
               child: ListView(
                 scrollDirection: Axis.horizontal,
                 children: maps
@@ -189,10 +202,10 @@ class MusicPage extends StatelessWidget {
           const SizedBox(height: 8),
           Text(controller.bluetoothMessage, style: const TextStyle(fontSize: 16)),
           const SizedBox(height: 8),
-          const Text('已安裝的音樂應用', style: TextStyle(color: CockpitColors.cyan)),
+          Text('已安裝的音樂應用', style: TextStyle(color: CockpitColors.cyan)),
           const SizedBox(height: 8),
           if (musicApps.isEmpty)
-            const Text('這台裝置沒有偵測到音樂應用', style: TextStyle(color: CockpitColors.muted)),
+            Text('這台裝置沒有偵測到音樂應用', style: TextStyle(color: CockpitColors.muted)),
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -276,11 +289,57 @@ class SettingsPage extends StatelessWidget {
             subtitle: Text(controller.gpsStatus),
           ),
           ListTile(
-            title: const Text('音樂通知存取'),
+            title: const Text('側邊選單位置'),
+            subtitle: Text(
+              controller.sidebarSide == SidebarSide.right ? '右側' : '左側',
+            ),
+            trailing: FilledButton(
+              onPressed: () => controller.setSidebarSide(
+                controller.sidebarSide == SidebarSide.right
+                    ? SidebarSide.left
+                    : SidebarSide.right,
+              ),
+              child: const Text('切換'),
+            ),
+          ),
+          ListTile(
+            title: const Text('畫面主題'),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(themePreferenceLabel(controller.themePreference)),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final preference in ThemePreference.values)
+                      SizedBox(
+                        height: 40,
+                        child: ChoiceChip(
+                          label: Text(
+                            preference == ThemePreference.auto
+                                ? '自動'
+                                : preference == ThemePreference.light
+                                    ? '淺色'
+                                    : '深色',
+                          ),
+                          selected: controller.themePreference == preference,
+                          onSelected: (_) =>
+                              controller.setThemePreference(preference),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          ListTile(
+            title: const Text('音樂與導航通知存取'),
             subtitle: Text(
               controller.nowPlaying.permissionGranted
-                  ? '已開啟，可顯示正在播放的曲名'
-                  : '尚未開啟。需要這項權限才能顯示音樂 App 或藍牙媒體的曲名。',
+                  ? '已開啟，可顯示曲名與導航指引'
+                  : '尚未開啟。需要這項權限才能顯示曲名，以及導航王或 Google 地圖的轉彎指引。',
             ),
             trailing: FilledButton(
               onPressed: controller.native.openNotificationAccessSettings,

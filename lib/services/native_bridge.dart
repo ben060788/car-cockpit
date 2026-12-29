@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../models/models.dart';
+import '../nav/nav_guidance.dart';
 
 class NativeBridge {
   NativeBridge();
@@ -189,6 +190,29 @@ class NativeBridge {
       return NowPlaying.unavailable('音樂狀態模組無法使用');
     } on PlatformException catch (error) {
       return NowPlaying.unavailable(error.message ?? '無法讀取播放狀態');
+    }
+  }
+
+  Future<NavGuidance> navGuidance() async {
+    if (!isAndroid) {
+      return NavGuidance.idle(
+        permissionGranted: false,
+        message: '此平台無法讀取導航通知',
+      );
+    }
+    try {
+      final result = await _methods.invokeMethod<Map<dynamic, dynamic>>('navGuidance');
+      return NavGuidance.fromMap(Map<String, dynamic>.from(result ?? const {}));
+    } on MissingPluginException {
+      return NavGuidance.idle(
+        permissionGranted: false,
+        message: '導航通知模組無法使用',
+      );
+    } on PlatformException catch (error) {
+      return NavGuidance.idle(
+        permissionGranted: false,
+        message: error.message ?? '無法讀取導航通知',
+      );
     }
   }
 

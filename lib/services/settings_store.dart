@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/models.dart';
+import '../theme/day_night.dart';
 import 'speed_warning.dart';
 
 class SettingsStore {
@@ -25,6 +26,8 @@ class SettingsStore {
   static const _nightModeKey = 'night_mode';
   static const _homePanelKey = 'home_panel';
   static const _parkingKey = 'parking_spot';
+  static const _sidebarSideKey = 'sidebar_side';
+  static const _themePreferenceKey = 'theme_preference';
 
   String pin() {
     final existing = _prefs.getString(_pinKey);
@@ -162,6 +165,34 @@ class SettingsStore {
       return _prefs.remove(_parkingKey);
     }
     return _prefs.setString(_parkingKey, jsonEncode(spot.toJson()));
+  }
+
+  SidebarSide get sidebarSide {
+    return _prefs.getString(_sidebarSideKey) == 'right'
+        ? SidebarSide.right
+        : SidebarSide.left;
+  }
+
+  Future<void> setSidebarSide(SidebarSide side) {
+    return _prefs.setString(
+      _sidebarSideKey,
+      side == SidebarSide.right ? 'right' : 'left',
+    );
+  }
+
+  ThemePreference get themePreference {
+    switch (_prefs.getString(_themePreferenceKey)) {
+      case 'light':
+        return ThemePreference.light;
+      case 'dark':
+        return ThemePreference.dark;
+      default:
+        return ThemePreference.auto;
+    }
+  }
+
+  Future<void> setThemePreference(ThemePreference preference) {
+    return _prefs.setString(_themePreferenceKey, preference.name);
   }
 
   Future<void> setShortcuts(List<String> packages) async {

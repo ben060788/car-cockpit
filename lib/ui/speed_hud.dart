@@ -34,7 +34,7 @@ class DigitalSpeedCard extends StatelessWidget {
     final color = switch (alert) {
       SpeedAlertLevel.red => CockpitColors.soulRed,
       SpeedAlertLevel.amber => CockpitColors.amber,
-      SpeedAlertLevel.none => Colors.white,
+      SpeedAlertLevel.none => CockpitColors.text,
     };
     return Container(
       decoration: cockpitPanelDecoration(radius: 16),

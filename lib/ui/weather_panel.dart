@@ -49,7 +49,7 @@ class _EmptyWeather extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (!embedded)
-          const Text(
+          Text(
             '天氣',
             style: TextStyle(color: CockpitColors.cyan, fontSize: 16),
           ),
@@ -57,7 +57,7 @@ class _EmptyWeather extends StatelessWidget {
         Expanded(
           child: Text(
             controller.weatherLoading ? '正在取得天氣…' : controller.weatherStatus,
-            style: const TextStyle(color: CockpitColors.muted, fontSize: 14),
+            style: TextStyle(color: CockpitColors.muted, fontSize: 14),
           ),
         ),
         _CityButton(controller: controller),
@@ -90,7 +90,7 @@ class _WeatherBody extends StatelessWidget {
         Row(
           children: [
             if (!embedded)
-              const Text(
+              Text(
                 '天氣',
                 style: TextStyle(color: CockpitColors.cyan, fontSize: 16),
               ),
@@ -99,7 +99,7 @@ class _WeatherBody extends StatelessWidget {
               child: Text(
                 weather.placeName,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   color: CockpitColors.muted,
                   fontSize: 12,
                 ),
@@ -138,51 +138,60 @@ class _ShortWeatherBody extends StatelessWidget {
     final rain = weather.rainProbabilityPercent == null
         ? '無資料'
         : '${weather.rainProbabilityPercent}%';
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final tight = constraints.maxHeight < 150;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              '${weather.temperatureC.round()}°C',
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 22,
-                fontWeight: FontWeight.w800,
-              ),
+            Row(
+              children: [
+                Text(
+                  '${weather.temperatureC.round()}°C',
+                  style: TextStyle(
+                    color: CockpitColors.text,
+                    fontSize: tight ? 18 : 22,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    weatherLabel(weather.weatherCode),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: CockpitColors.text,
+                      fontSize: tight ? 12 : 13,
+                    ),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Text(
-                weatherLabel(weather.weatherCode),
+            if (!tight)
+              Text(
+                weather.placeName,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: CockpitColors.text, fontSize: 13),
+                style: TextStyle(color: CockpitColors.muted, fontSize: 11),
               ),
+            SizedBox(height: tight ? 2 : 4),
+            _Metric(
+              label: '濕度',
+              value: '${weather.humidityPercent}%',
+              compact: true,
             ),
+            _Metric(label: '降雨', value: rain, compact: true),
+            _Metric(
+              label: '風速',
+              value: '${weather.windKmh.toStringAsFixed(0)} km/h',
+              compact: true,
+            ),
+            const Spacer(),
+            _CityButton(controller: controller),
           ],
-        ),
-        Text(
-          weather.placeName,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(color: CockpitColors.muted, fontSize: 11),
-        ),
-        const SizedBox(height: 4),
-        _Metric(
-          label: '濕度',
-          value: '${weather.humidityPercent}%',
-          compact: true,
-        ),
-        _Metric(label: '降雨', value: rain, compact: true),
-        _Metric(
-          label: '風速',
-          value: '${weather.windKmh.toStringAsFixed(0)} km/h',
-          compact: true,
-        ),
-        const Spacer(),
-        _CityButton(controller: controller),
-      ],
+        );
+      },
     );
   }
 }
@@ -236,7 +245,7 @@ List<Widget> _weatherDetails({
         Text(
           '${weather.temperatureC.round()}°C',
           style: TextStyle(
-            color: Colors.white,
+            color: CockpitColors.text,
             fontSize: dense ? 28 : 40,
             fontWeight: FontWeight.w800,
           ),
@@ -286,7 +295,7 @@ List<Widget> _weatherDetails({
       controller.weatherStatus,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: const TextStyle(color: CockpitColors.muted, fontSize: 11),
+      style: TextStyle(color: CockpitColors.muted, fontSize: 11),
     ),
   ];
 }
@@ -344,14 +353,22 @@ class _CityButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final short = CockpitLayout.of(context).short;
     return SizedBox(
       width: double.infinity,
-      height: 48,
+      height: short ? 32 : 48,
       child: OutlinedButton(
+        style: short
+            ? OutlinedButton.styleFrom(
+                minimumSize: const Size(48, 32),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              )
+            : null,
         onPressed: () => _askCity(context),
         child: Text(
-          CockpitLayout.of(context).short ? '設定城市' : '手動設定城市',
-          style: const TextStyle(fontSize: 13),
+          short ? '設定城市' : '手動設定城市',
+          style: TextStyle(fontSize: 13),
         ),
       ),
     );
@@ -364,20 +381,20 @@ class _CityButton extends StatelessWidget {
       builder: (context) {
         return AlertDialog(
           backgroundColor: CockpitColors.panel,
-          title: const Text('輸入城市'),
+          title: Text('輸入城市'),
           content: TextField(
             controller: textController,
             autofocus: true,
-            decoration: const InputDecoration(hintText: '例如：台北、高雄、台中'),
+            decoration: InputDecoration(hintText: '例如：台北、高雄、台中'),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('取消'),
+              child: Text('取消'),
             ),
             TextButton(
               onPressed: () => Navigator.pop(context, textController.text),
-              child: const Text('更新'),
+              child: Text('更新'),
             ),
           ],
         );

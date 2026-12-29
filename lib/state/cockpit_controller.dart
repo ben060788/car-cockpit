@@ -7,7 +7,9 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../fuel/fuel_calculator.dart';
+import '../fuel/fuel_charts.dart';
 import '../models/models.dart';
+import '../nav/nav_guidance.dart';
 import '../services/drive_safety.dart';
 import '../services/fuel_store.dart';
 import '../services/link_parser.dart';
@@ -20,6 +22,9 @@ import '../services/speed_warning.dart';
 import '../services/trip_computer.dart';
 import '../services/update_service.dart';
 import '../services/weather_service.dart';
+import '../theme/day_night.dart';
+
+const screenshotDemo = bool.fromEnvironment('COCKPIT_SCREENSHOT_DEMO');
 
 class CockpitController extends ChangeNotifier {
   CockpitController({
@@ -85,6 +90,8 @@ class CockpitController extends ChangeNotifier {
   int speedLimitKmh = 0;
   bool speedWarningSound = true;
   HomePanel homePanel = HomePanel.weather;
+  SidebarSide sidebarSide = SidebarSide.left;
+  ThemePreference themePreference = ThemePreference.auto;
   ParkingSpot? parkingSpot;
   final TripComputer trip = TripComputer();
   bool bluetoothAudioConnected = false;
@@ -93,6 +100,7 @@ class CockpitController extends ChangeNotifier {
   DateTime? _lastSpeedToneAt;
   List<FuelFill> fuelFills = [];
   NowPlaying nowPlaying = NowPlaying.unavailable('正在讀取播放狀態');
+  NavGuidance navGuidance = NavGuidance.idle(permissionGranted: false);
   int? androidSdk;
   int versionCode = 0;
   String versionName = '';
@@ -101,6 +109,7 @@ class CockpitController extends ChangeNotifier {
   DateTime now = DateTime.now();
 
   Timer? _clock;
+  Timer? _bannerTimer;
   Timer? _weatherTimer;
   StreamSubscription<GpsFix>? _gpsSub;
   StreamSubscription<void>? _sensorSub;
@@ -135,6 +144,8 @@ class CockpitController extends ChangeNotifier {
 
   FuelSummary get fuelSummary => summarizeFuel(fuelFills);
 
+  bool get useLightTheme => resolveLightTheme(themePreference, now);
+
   Future<void> start() async {
     if (_ready) {
       return;
@@ -152,11 +163,19 @@ class CockpitController extends ChangeNotifier {
     speedWarningSound = settings.speedWarningSound;
     nightMode = settings.nightMode;
     homePanel = settings.homePanel;
+    sidebarSide = settings.sidebarSide;
+    themePreference = settings.themePreference;
     parkingSpot = settings.parkingSpot();
     final version = await native.appVersionInfo();
     versionCode = (version['versionCode'] as num?)?.toInt() ?? 0;
     versionName = version['versionName'] as String? ?? '';
     fuelFills = fuelStore.load();
+    if (screenshotDemo && fuelFills.isEmpty) {
+      fuelFills = sampleScreenshotFills();
+    }
+    if (screenshotDemo) {
+      navGuidance = sampleScreenshotGuidance();
+    }
     _receiver = LinkReceiver(pinProvider: () => pin);
     await receiver.start();
     receiverError = receiver.lastError;
@@ -313,13 +332,13 @@ class CockpitController extends ChangeNotifier {
 
   Future<void> launchApp(String packageName) async {
     if (packageName == 'com.brave.browser' && !braveInstalled) {
-      banner = '尚未安裝 Brave 瀏覽器';
+      _setBanner('尚未安裝 Brave 瀏覽器');
       notifyListeners();
       return;
     }
     final ok = await native.launchPackage(packageName);
     if (!ok) {
-      banner = '無法開啟這個應用程式';
+      _setBanner('無法開啟這個應用程式');
       notifyListeners();
     }
   }
@@ -343,7 +362,7 @@ class CockpitController extends ChangeNotifier {
 
   void confirmParked() {
     parkedConfirmed = true;
-    banner = null;
+    _setBanner(null);
     unawaited(_syncVideoPicture());
     notifyListeners();
   }
@@ -367,7 +386,7 @@ class CockpitController extends ChangeNotifier {
       return openLink(parsed.uri.toString(), VideoOpenMode.inApp);
     }
     if (!safety.videoAllowed) {
-      banner = safety.blockReason;
+      _setBanner(safety.blockReason);
       page = CockpitPage.video;
       notifyListeners();
       return safety.blockReason;
@@ -383,7 +402,7 @@ class CockpitController extends ChangeNotifier {
     }
     if (!safety.videoAllowed && !safety.isMoving) {
       pendingLink = url;
-      banner = safety.blockReason;
+      _setBanner(safety.blockReason);
       page = CockpitPage.video;
       notifyListeners();
       return safety.blockReason;
@@ -391,11 +410,11 @@ class CockpitController extends ChangeNotifier {
 
     pendingLink = url;
     activeLink = url;
-    banner = null;
+    _setBanner(null);
 
     if (mode == VideoOpenMode.brave) {
       if (!braveInstalled) {
-        banner = '尚未安裝 Brave，改用內建播放器';
+        _setBanner('尚未安裝 Brave，改用內建播放器');
         inAppPlayerVisible = true;
         page = CockpitPage.video;
         notifyListeners();
@@ -403,7 +422,7 @@ class CockpitController extends ChangeNotifier {
       }
       final opened = await native.openUrlInPackage(url, 'com.brave.browser');
       if (!opened) {
-        banner = '無法開啟 Brave，改用內建播放器';
+        _setBanner('無法開啟 Brave，改用內建播放器');
         inAppPlayerVisible = true;
         page = CockpitPage.video;
         notifyListeners();
@@ -444,18 +463,25 @@ class CockpitController extends ChangeNotifier {
       fuelFills.add(fill);
     }
     fuelFills.sort((a, b) => b.odometerKm.compareTo(a.odometerKm));
-    await fuelStore.save(fuelFills);
+    if (!screenshotDemo) {
+      await fuelStore.save(fuelFills);
+    }
     notifyListeners();
   }
 
   Future<void> deleteFuel(String id) async {
     fuelFills.removeWhere((item) => item.id == id);
-    await fuelStore.save(fuelFills);
+    if (!screenshotDemo) {
+      await fuelStore.save(fuelFills);
+    }
     notifyListeners();
   }
 
   Future<void> refreshMedia() async {
     nowPlaying = await native.mediaStatus();
+    if (!screenshotDemo) {
+      navGuidance = await native.navGuidance();
+    }
   }
 
   Future<void> mediaPlayPause() async {
@@ -483,7 +509,7 @@ class CockpitController extends ChangeNotifier {
       longitude: fix?.longitude ?? (storesReady ? settings.manualLon : null),
     );
     if (!opened) {
-      banner = '無法開啟導航，請確認已安裝地圖應用';
+      _setBanner('無法開啟導航，請確認已安裝地圖應用');
       notifyListeners();
     }
   }
@@ -515,20 +541,20 @@ class CockpitController extends ChangeNotifier {
       if (manifest.versionCode <= versionCode) {
         updateStatus = '已是最新版本 $versionName';
         if (userInitiated) {
-          banner = updateStatus;
+          _setBanner(updateStatus);
         }
         return;
       }
       updateStatus = '發現新版本 ${manifest.versionName}';
       if (!native.isAndroid || versionCode <= 0) {
-        banner = '發現新版本 ${manifest.versionName}，請在 Android 車機上更新';
+        _setBanner('發現新版本 ${manifest.versionName}，請在 Android 車機上更新');
         return;
       }
       if (safety.isMoving) {
-        banner = '發現新版本 ${manifest.versionName}，請停車後再更新';
+        _setBanner('發現新版本 ${manifest.versionName}，請停車後再更新');
         return;
       }
-      banner = '發現新版本 ${manifest.versionName}，正在下載';
+      _setBanner('發現新版本 ${manifest.versionName}，正在下載');
       notifyListeners();
       final bytes = await updateService.downloadApk(manifest.apkUrl);
       final dir = await getTemporaryDirectory();
@@ -539,11 +565,11 @@ class CockpitController extends ChangeNotifier {
       final result = await native.verifyAndInstallApk(file.path);
       final ok = result['ok'] == true;
       updateStatus = result['message'] as String? ?? (ok ? '請確認安裝' : '更新失敗');
-      banner = updateStatus;
+      _setBanner(updateStatus);
     } catch (error) {
       updateStatus = error.toString();
       if (userInitiated) {
-        banner = updateStatus;
+        _setBanner(updateStatus);
       }
     } finally {
       updateBusy = false;
@@ -552,7 +578,38 @@ class CockpitController extends ChangeNotifier {
   }
 
   void clearBanner() {
-    banner = null;
+    _bannerTimer?.cancel();
+    _setBanner(null);
+    notifyListeners();
+  }
+
+  void _setBanner(String? message) {
+    _bannerTimer?.cancel();
+    banner = message;
+    if (message == null) {
+      return;
+    }
+    _bannerTimer = Timer(const Duration(seconds: 4), () {
+      if (banner == message) {
+        banner = null;
+        notifyListeners();
+      }
+    });
+  }
+
+  Future<void> setSidebarSide(SidebarSide side) async {
+    sidebarSide = side;
+    if (storesReady) {
+      await settings.setSidebarSide(side);
+    }
+    notifyListeners();
+  }
+
+  Future<void> setThemePreference(ThemePreference preference) async {
+    themePreference = preference;
+    if (storesReady) {
+      await settings.setThemePreference(preference);
+    }
     notifyListeners();
   }
 
@@ -575,7 +632,7 @@ class CockpitController extends ChangeNotifier {
   Future<void> _syncVideoPicture() async {
     if (safety.isMoving) {
       if ((inAppPlayerVisible || externalVideoActive) && !_pictureHiddenAnnounced) {
-        banner = '行駛中已隱藏影片畫面，聲音繼續播放';
+        _setBanner('行駛中已隱藏影片畫面，聲音繼續播放');
         _pictureHiddenAnnounced = true;
       }
       if (externalVideoActive && !braveHiddenForDrive) {
@@ -620,7 +677,7 @@ class CockpitController extends ChangeNotifier {
     final fix = gps;
     if (fix == null) {
       if (!automatic) {
-        banner = '尚無 GPS，無法記住車位';
+        _setBanner('尚無 GPS，無法記住車位');
         notifyListeners();
       }
       return;
@@ -635,7 +692,7 @@ class CockpitController extends ChangeNotifier {
     if (storesReady) {
       await settings.setParkingSpot(spot);
     }
-    banner = automatic ? '已自動記住停車位置' : '已記住車位';
+    _setBanner(automatic ? '已自動記住停車位置' : '已記住車位');
     notifyListeners();
   }
 
@@ -650,7 +707,7 @@ class CockpitController extends ChangeNotifier {
   Future<void> openParkingNavigation() async {
     final spot = parkingSpot;
     if (spot == null) {
-      banner = '尚未記住車位';
+      _setBanner('尚未記住車位');
       notifyListeners();
       return;
     }
@@ -659,7 +716,7 @@ class CockpitController extends ChangeNotifier {
       longitude: spot.longitude,
     );
     if (!opened) {
-      banner = '無法開啟導航，請確認已安裝地圖應用';
+      _setBanner('無法開啟導航，請確認已安裝地圖應用');
       notifyListeners();
     }
   }
@@ -667,12 +724,12 @@ class CockpitController extends ChangeNotifier {
   Future<void> resetTrip() async {
     final speed = gps?.speedKmh ?? 0;
     if (speed >= movingSpeedKmh) {
-      banner = '請停車後再重設行程';
+      _setBanner('請停車後再重設行程');
       notifyListeners();
       return;
     }
     trip.reset();
-    banner = '行程已重設';
+    _setBanner('行程已重設');
     notifyListeners();
   }
 
@@ -745,13 +802,13 @@ class CockpitController extends ChangeNotifier {
 
   Future<void> _onReceivedLink(ReceivedLinkEvent event) async {
     pendingLink = event.url;
-    banner = '收到手機傳來的連結';
+    _setBanner('收到手機傳來的連結');
     page = CockpitPage.video;
     notifyListeners();
     if (safety.videoAllowed || safety.isMoving) {
       await submitLink(event.url);
     } else {
-      banner = safety.blockReason;
+      _setBanner(safety.blockReason);
       notifyListeners();
     }
   }
@@ -759,6 +816,7 @@ class CockpitController extends ChangeNotifier {
   @override
   void dispose() {
     _clock?.cancel();
+    _bannerTimer?.cancel();
     _weatherTimer?.cancel();
     _gpsSub?.cancel();
     _sensorSub?.cancel();

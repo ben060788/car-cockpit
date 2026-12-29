@@ -133,6 +133,8 @@ enum SpeedDisplayMode { digital, tape }
 
 enum HomePanel { weather, compass, attitude, trip, parking }
 
+enum SidebarSide { left, right }
+
 class FuelFill {
   const FuelFill({
     required this.id,

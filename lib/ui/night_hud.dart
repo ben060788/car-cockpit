@@ -25,7 +25,7 @@ class NightHud extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  const Text(
+                  Text(
                     '夜間模式',
                     style: TextStyle(color: CockpitColors.muted, fontSize: 16),
                   ),
@@ -34,7 +34,7 @@ class NightHud extends StatelessWidget {
                     height: 48,
                     child: FilledButton(
                       onPressed: () => controller.setNightMode(false),
-                      child: const Text('離開夜間'),
+                      child: Text('離開夜間'),
                     ),
                   ),
                 ],
@@ -47,7 +47,7 @@ class NightHud extends StatelessWidget {
                         child: FittedBox(
                           child: Text(
                             time,
-                            style: const TextStyle(
+                            style: TextStyle(
                               color: Colors.white,
                               fontSize: 92,
                               fontWeight: FontWeight.w800,
@@ -67,7 +67,7 @@ class NightHud extends StatelessWidget {
                 title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   color: CockpitColors.cyan,
                   fontSize: 28,
                   fontWeight: FontWeight.w700,

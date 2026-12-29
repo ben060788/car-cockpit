@@ -7,10 +7,16 @@ import '../theme/cockpit_theme.dart';
 import 'layout_metrics.dart';
 
 class MapPanel extends StatefulWidget {
-  const MapPanel({super.key, required this.controller, this.showParking = false});
+  const MapPanel({
+    super.key,
+    required this.controller,
+    this.showParking = false,
+    this.denseHeader = false,
+  });
 
   final CockpitController controller;
   final bool showParking;
+  final bool denseHeader;
 
   @override
   State<MapPanel> createState() => _MapPanelState();
@@ -83,37 +89,41 @@ class _MapPanelState extends State<MapPanel> {
         Row(
           children: [
             Expanded(
-              child: Text(
-                gps == null ? '地圖：尚無 GPS' : '地圖：目前位置',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: gps == null ? CockpitColors.warn : CockpitColors.good,
-                  fontWeight: FontWeight.w700,
-                  fontSize: layout.short ? 12 : 14,
-                ),
-              ),
+              child: widget.denseHeader
+                  ? const SizedBox.shrink()
+                  : Text(
+                      gps == null ? '地圖：尚無 GPS' : '地圖：目前位置',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: gps == null ? CockpitColors.warn : CockpitColors.good,
+                        fontWeight: FontWeight.w700,
+                        fontSize: layout.short ? 12 : 14,
+                      ),
+                    ),
             ),
             SizedBox(
-              width: 48,
-              height: 48,
+              width: layout.short ? 36 : 48,
+              height: layout.short ? 36 : 48,
               child: IconButton(
                 tooltip: '回到目前位置',
+                padding: EdgeInsets.zero,
                 onPressed: _recenter,
-                icon: const Icon(Icons.my_location, color: CockpitColors.cyan),
+                icon: Icon(Icons.my_location, color: CockpitColors.cyan),
               ),
             ),
             SizedBox(
-              height: 48,
+              height: layout.short ? 36 : 48,
               child: layout.short
                   ? IconButton(
                       tooltip: '開啟導航',
+                      padding: EdgeInsets.zero,
                       onPressed: controller.openNavigation,
-                      icon: const Icon(Icons.navigation, color: CockpitColors.cyan),
+                      icon: Icon(Icons.navigation, color: CockpitColors.cyan),
                     )
                   : FilledButton(
                       onPressed: controller.openNavigation,
-                      child: const Text('開啟導航'),
+                      child: Text('開啟導航'),
                     ),
             ),
           ],
@@ -137,17 +147,19 @@ class _MapPanelState extends State<MapPanel> {
                 TileLayer(
                   urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                   userAgentPackageName: 'tw.benxiao.mazda3_cockpit',
-                  tileBuilder: (context, tileWidget, tile) {
-                    return ColorFiltered(
-                      colorFilter: const ColorFilter.matrix(<double>[
-                        -0.28, 0.02, 0.04, 0, 78,
-                        0.02, -0.24, 0.06, 0, 86,
-                        0.03, 0.05, -0.16, 0, 108,
-                        0, 0, 0, 1, 0,
-                      ]),
-                      child: tileWidget,
-                    );
-                  },
+                  tileBuilder: CockpitColors.light
+                      ? null
+                      : (context, tileWidget, tile) {
+                          return ColorFiltered(
+                            colorFilter: const ColorFilter.matrix(<double>[
+                              -0.28, 0.02, 0.04, 0, 78,
+                              0.02, -0.24, 0.06, 0, 86,
+                              0.03, 0.05, -0.16, 0, 108,
+                              0, 0, 0, 1, 0,
+                            ]),
+                            child: tileWidget,
+                          );
+                        },
                 ),
                 if (parking != null)
                   MarkerLayer(
@@ -156,7 +168,7 @@ class _MapPanelState extends State<MapPanel> {
                         point: LatLng(parking.latitude, parking.longitude),
                         width: 36,
                         height: 36,
-                        child: const Icon(
+                        child: Icon(
                           Icons.local_parking,
                           color: CockpitColors.amber,
                           size: 28,
@@ -183,9 +195,9 @@ class _MapPanelState extends State<MapPanel> {
                     ],
                   ),
                 SimpleAttributionLayer(
-                  backgroundColor: const Color(0xCC102033),
+                  backgroundColor: CockpitColors.panel.withValues(alpha: 0.86),
                   foregroundColor: CockpitColors.text,
-                  builder: (context) => const Text('© OpenStreetMap contributors'),
+                  builder: (context) => Text('© OpenStreetMap contributors'),
                 ),
               ],
             ),

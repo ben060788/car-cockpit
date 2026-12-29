@@ -26,7 +26,7 @@ class MusicPanel extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: compact && layout.short ? MainAxisSize.max : MainAxisSize.min,
         children: [
-          const Text('音樂', style: TextStyle(color: CockpitColors.cyan, fontSize: 14)),
+          Text('音樂', style: TextStyle(color: CockpitColors.cyan, fontSize: 14)),
           const SizedBox(height: 2),
           Text(
             media.hasSession
@@ -35,7 +35,7 @@ class MusicPanel extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              color: Colors.white,
+              color: CockpitColors.text,
               fontSize: tight ? 14 : 18,
               fontWeight: FontWeight.w700,
             ),
@@ -50,7 +50,7 @@ class MusicPanel extends StatelessWidget {
                 : '可控制音樂 App 或藍牙媒體',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: CockpitColors.muted, fontSize: 12),
+            style: TextStyle(color: CockpitColors.muted, fontSize: 12),
           ),
           if (!media.permissionGranted) ...[
             const SizedBox(height: 2),
@@ -71,7 +71,7 @@ class MusicPanel extends StatelessWidget {
                 style: TextButton.styleFrom(
                   visualDensity: VisualDensity.compact,
                   padding: EdgeInsets.zero,
-                  minimumSize: const Size(48, 48),
+                  minimumSize: Size(48, layout.short ? 28 : 48),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
                 onPressed: controller.native.openNotificationAccessSettings,
@@ -86,20 +86,20 @@ class MusicPanel extends StatelessWidget {
               _MusicButton(
                 tooltip: '上一首',
                 icon: Icons.skip_previous,
-                color: Colors.white,
+                color: CockpitColors.text,
                 onPressed: controller.mediaPrevious,
               ),
               _MusicButton(
                 tooltip: media.isPlaying ? '暫停' : '播放',
                 icon: media.isPlaying ? Icons.pause_circle : Icons.play_circle,
                 color: CockpitColors.amber,
-                iconSize: 40,
+                iconSize: layout.short ? 32 : 40,
                 onPressed: controller.mediaPlayPause,
               ),
               _MusicButton(
                 tooltip: '下一首',
                 icon: Icons.skip_next,
-                color: Colors.white,
+                color: CockpitColors.text,
                 onPressed: controller.mediaNext,
               ),
             ],

@@ -105,6 +105,10 @@ class MainActivity : FlutterActivity() {
                             MediaNotificationListener.refresh(this)
                             result.success(MediaSessionStore.snapshot)
                         }
+                        "navGuidance" -> {
+                            MediaNotificationListener.refresh(this)
+                            result.success(NavGuidanceStore.snapshot)
+                        }
                         "mediaControl" -> {
                             val action = call.argument<String>("action") ?: ""
                             result.success(mediaControl(action))

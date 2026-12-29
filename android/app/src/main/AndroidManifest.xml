@@ -38,6 +38,9 @@
         </intent>
         <package android:name="com.brave.browser" />
         <package android:name="com.google.android.apps.maps" />
+        <package android:name="com.kingwaytek.naviking" />
+        <package android:name="com.kingwaytek.naviking.telemetrics" />
+        <package android:name="com.kingwaytek.naviking.std" />
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="geo" />

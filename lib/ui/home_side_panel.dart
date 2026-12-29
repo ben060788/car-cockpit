@@ -27,19 +27,19 @@ class HomeSidePanel extends StatelessWidget {
           InkWell(
             onTap: controller.cycleHomePanel,
             child: SizedBox(
-              height: 48,
+              height: layout.short ? 28 : 48,
               child: Row(
                 children: [
                   Expanded(
                     child: Text(
                       _title(controller.homePanel),
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: CockpitColors.cyan,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
-                  const Text(
+                  Text(
                     '點此切換',
                     style: TextStyle(color: CockpitColors.muted, fontSize: 12),
                   ),
@@ -107,10 +107,17 @@ class _TripBody extends StatelessWidget {
         const Spacer(),
         SizedBox(
           width: double.infinity,
-          height: 48,
+          height: CockpitLayout.of(context).short ? 36 : 48,
           child: OutlinedButton(
+            style: CockpitLayout.of(context).short
+                ? OutlinedButton.styleFrom(
+                    minimumSize: const Size(48, 36),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  )
+                : null,
             onPressed: controller.resetTrip,
-            child: const Text('重設行程'),
+            child: Text('重設行程'),
           ),
         ),
       ],
@@ -124,7 +131,7 @@ class _TripBody extends StatelessWidget {
         '$label  $value',
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(color: CockpitColors.text, fontSize: 14),
+        style: TextStyle(color: CockpitColors.text, fontSize: 14),
       ),
     );
   }
@@ -145,21 +152,30 @@ class _ParkingBody extends StatelessWidget {
     final detail = spot == null
         ? '尚未記住車位'
         : '${spot.automatic ? '自動' : '手動'}  $time\n${spot.latitude.toStringAsFixed(5)}, ${spot.longitude.toStringAsFixed(5)}';
+    final buttonHeight = short ? 36.0 : 48.0;
     final remember = SizedBox(
       width: double.infinity,
-      height: 48,
+      height: buttonHeight,
       child: FilledButton(
+        style: short
+            ? FilledButton.styleFrom(
+                minimumSize: const Size(48, 36),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              )
+            : null,
         onPressed: () => controller.rememberParking(),
-        child: const Text('記住車位'),
+        child: Text('記住車位'),
       ),
     );
     final compactButton = OutlinedButton.styleFrom(
       padding: const EdgeInsets.symmetric(horizontal: 4),
-      minimumSize: const Size(48, 48),
-      textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+      minimumSize: Size(48, buttonHeight),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      textStyle: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
     );
     final navigate = SizedBox(
-      height: 48,
+      height: buttonHeight,
       child: OutlinedButton(
         style: short ? compactButton : null,
         onPressed: spot == null ? null : controller.openParkingNavigation,
@@ -167,7 +183,7 @@ class _ParkingBody extends StatelessWidget {
       ),
     );
     final showMap = SizedBox(
-      height: 48,
+      height: buttonHeight,
       child: OutlinedButton(
         style: short ? compactButton : null,
         onPressed: spot == null
@@ -184,11 +200,11 @@ class _ParkingBody extends StatelessWidget {
             detail,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: CockpitColors.text, fontSize: 12),
+            style: TextStyle(color: CockpitColors.text, fontSize: 12),
           ),
           const Spacer(),
           remember,
-          const SizedBox(height: 6),
+          SizedBox(height: short ? 4 : 6),
           Row(
             children: [
               Expanded(child: navigate),
@@ -204,7 +220,7 @@ class _ParkingBody extends StatelessWidget {
       children: [
         Text(
           detail,
-          style: const TextStyle(color: CockpitColors.text, fontSize: 13),
+          style: TextStyle(color: CockpitColors.text, fontSize: 13),
         ),
         const SizedBox(height: 8),
         remember,

@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
@@ -9,6 +10,7 @@ import '../theme/cockpit_theme.dart';
 import 'dashboard_view.dart';
 import 'fuel_page.dart';
 import 'layout_metrics.dart';
+import 'nav_guidance_panel.dart';
 import 'night_hud.dart';
 import 'other_pages.dart';
 import 'video_page.dart';
@@ -49,13 +51,27 @@ class CockpitShell extends StatelessWidget {
                   _StatusBar(controller: controller, layout: layout),
                   if (controller.banner != null)
                     _Banner(controller: controller),
+                  if (controller.navGuidance.active &&
+                      controller.page == CockpitPage.instruments) ...[
+                    SizedBox(height: layout.short ? 2 : 4),
+                    NavGuidanceCard(
+                      guidance: controller.navGuidance,
+                      compact: true,
+                    ),
+                  ],
                   SizedBox(height: layout.gap),
                   Expanded(
                     child: Row(
                       children: [
-                        _SideNav(controller: controller, layout: layout),
-                        SizedBox(width: layout.gap),
+                        if (controller.sidebarSide == SidebarSide.left) ...[
+                          _SideNav(controller: controller, layout: layout),
+                          SizedBox(width: layout.gap),
+                        ],
                         Expanded(child: _page()),
+                        if (controller.sidebarSide == SidebarSide.right) ...[
+                          SizedBox(width: layout.gap),
+                          _SideNav(controller: controller, layout: layout),
+                        ],
                       ],
                     ),
                   ),
@@ -140,7 +156,7 @@ class _StatusBar extends StatelessWidget {
           ),
           if (!layout.short) ...[
             const SizedBox(width: 8),
-            const Text('座艙介面', style: TextStyle(color: CockpitColors.muted)),
+            Text('座艙介面', style: TextStyle(color: CockpitColors.muted)),
           ],
           SizedBox(width: layout.short ? 8 : 16),
           Text(
@@ -154,7 +170,7 @@ class _StatusBar extends StatelessWidget {
             const SizedBox(width: 8),
             Text(
               speed == null ? '-- km/h' : '${speed.toStringAsFixed(0)} km/h',
-              style: const TextStyle(
+              style: TextStyle(
                 color: CockpitColors.cyan,
                 fontWeight: FontWeight.w700,
               ),
@@ -186,7 +202,7 @@ class _StatusBar extends StatelessWidget {
             height: 48,
             child: TextButton(
               onPressed: () => controller.setNightMode(true),
-              child: const Text('夜間'),
+              child: Text('夜間'),
             ),
           ),
           Text(
@@ -200,7 +216,7 @@ class _StatusBar extends StatelessWidget {
             const SizedBox(width: 12),
             Text(
               controller.receiverUrls.isEmpty ? '連結接收未就緒' : '可接收手機連結',
-              style: const TextStyle(color: CockpitColors.amber),
+              style: TextStyle(color: CockpitColors.amber),
             ),
           ],
         ],
@@ -219,18 +235,18 @@ Future<void> _editVehicleName(
     builder: (context) {
       return AlertDialog(
         backgroundColor: CockpitColors.panel,
-        title: const Text('輸入車型'),
+        title: Text('輸入車型'),
         content: TextField(
           controller: textController,
           autofocus: true,
           maxLength: 16,
-          decoration: const InputDecoration(hintText: '例如：MAZDA3、CX-5'),
+          decoration: InputDecoration(hintText: '例如：MAZDA3、CX-5'),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
+          TextButton(onPressed: () => Navigator.pop(context), child: Text('取消')),
           TextButton(
             onPressed: () => Navigator.pop(context, textController.text),
-            child: const Text('儲存'),
+            child: Text('儲存'),
           ),
         ],
       );
@@ -250,11 +266,12 @@ class _Banner extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      margin: const EdgeInsets.only(top: 4),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      height: 28,
+      margin: const EdgeInsets.only(top: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 10),
       decoration: BoxDecoration(
-        color: const Color(0xFF3A2410),
-        borderRadius: BorderRadius.circular(10),
+        color: CockpitColors.banner,
+        borderRadius: BorderRadius.circular(8),
       ),
       child: Row(
         children: [
@@ -263,10 +280,22 @@ class _Banner extends StatelessWidget {
               controller.banner!,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: CockpitColors.amber, fontSize: 14),
+              style: TextStyle(color: CockpitColors.amber, fontSize: 13),
             ),
           ),
-          TextButton(onPressed: controller.clearBanner, child: const Text('關閉')),
+          SizedBox(
+            height: 28,
+            child: TextButton(
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                minimumSize: const Size(40, 28),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                visualDensity: VisualDensity.compact,
+              ),
+              onPressed: controller.clearBanner,
+              child: Text('關閉'),
+            ),
+          ),
         ],
       ),
     );
@@ -284,40 +313,11 @@ class _SideNav extends StatefulWidget {
 }
 
 class _SideNavState extends State<_SideNav> {
-  final ScrollController _scroll = ScrollController();
-  CockpitPage? _shownPage;
-
   CockpitController get controller => widget.controller;
   CockpitLayout get layout => widget.layout;
 
   @override
-  void dispose() {
-    _scroll.dispose();
-    super.dispose();
-  }
-
-  void _revealSelected() {
-    if (!layout.scrollNav || !_scroll.hasClients) {
-      return;
-    }
-    final index = CockpitPage.values.indexOf(controller.page);
-    final target = (index * 48.0).clamp(0.0, _scroll.position.maxScrollExtent);
-    if ((_scroll.offset - target).abs() < 1) {
-      return;
-    }
-    _scroll.jumpTo(target);
-  }
-
-  @override
   Widget build(BuildContext context) {
-    if (_shownPage != controller.page) {
-      _shownPage = controller.page;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          _revealSelected();
-        }
-      });
-    }
     final items = <(CockpitPage, IconData, String)>[
       (CockpitPage.instruments, Icons.speed, '儀表'),
       (CockpitPage.navigation, Icons.navigation, '導航'),
@@ -327,76 +327,87 @@ class _SideNavState extends State<_SideNav> {
       (CockpitPage.bluetooth, Icons.bluetooth, '藍牙'),
       (CockpitPage.settings, Icons.settings, '設定'),
     ];
-    Widget tile((CockpitPage, IconData, String) item) {
-      final selected = controller.page == item.$1;
-      return Tooltip(
-        message: item.$3,
-        child: InkWell(
-          onTap: () => controller.setPage(item.$1),
-          borderRadius: BorderRadius.circular(14),
-          child: Container(
-            margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-            decoration: BoxDecoration(
-              color: selected ? const Color(0xFF1C3148) : Colors.transparent,
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 4,
-                  height: 28,
-                  decoration: BoxDecoration(
-                    color: selected ? CockpitColors.soulRed : Colors.transparent,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ),
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        item.$2,
-                        size: layout.navIconSize,
-                        color: selected ? Colors.white : CockpitColors.cyan,
-                      ),
-                      if (layout.showNavLabels) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          item.$3,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: selected ? Colors.white : CockpitColors.text,
-                            fontSize: layout.navLabelSize,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-
     return Container(
+      key: const Key('side-nav'),
       width: layout.navWidth,
       decoration: cockpitPanelDecoration(radius: 16),
-      child: layout.scrollNav
-          ? ListView(
-              key: const Key('side-nav'),
-              controller: _scroll,
-              children: [
-                for (final item in items) SizedBox(height: 48, child: tile(item)),
-              ],
-            )
-          : Column(
-              children: [
-                for (final item in items) Expanded(child: tile(item)),
-              ],
-            ),
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final slot = constraints.maxHeight / items.length;
+          final showLabels = layout.showNavLabels && slot >= 46;
+          final iconSize = math.min(layout.navIconSize, math.max(14.0, slot - (showLabels ? 16 : 6)));
+          return Column(
+            children: [
+              for (final item in items)
+                Expanded(
+                  child: _navTile(
+                    item,
+                    showLabels: showLabels,
+                    iconSize: iconSize,
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _navTile(
+    (CockpitPage, IconData, String) item, {
+    required bool showLabels,
+    required double iconSize,
+  }) {
+    final selected = controller.page == item.$1;
+    return Tooltip(
+      message: item.$3,
+      child: InkWell(
+        onTap: () => controller.setPage(item.$1),
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 3, vertical: 1),
+          decoration: BoxDecoration(
+            color: selected ? CockpitColors.selected : Colors.transparent,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 3,
+                height: 18,
+                decoration: BoxDecoration(
+                  color: selected ? CockpitColors.soulRed : Colors.transparent,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      item.$2,
+                      size: iconSize,
+                      color: selected ? CockpitColors.text : CockpitColors.cyan,
+                    ),
+                    if (showLabels)
+                      Text(
+                        item.$3,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: selected ? CockpitColors.text : CockpitColors.text,
+                          fontSize: layout.navLabelSize,
+                          height: 1,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -442,7 +453,7 @@ class _AppDock extends StatelessWidget {
       height: layout.dockHeight,
       padding: EdgeInsets.symmetric(
         horizontal: layout.short ? 6 : 8,
-        vertical: 4,
+        vertical: 2,
       ),
       decoration: cockpitPanelDecoration(radius: 16),
       child: ListView(
@@ -455,12 +466,12 @@ class _AppDock extends StatelessWidget {
               padding: const EdgeInsets.only(right: 8),
               child: SizedBox(
                 width: buttonWidth,
-                height: 48,
+                height: layout.short ? 44 : 48,
                 child: FilledButton(
                   style: FilledButton.styleFrom(
                     backgroundColor: missingBrave
                         ? CockpitColors.soulRed
-                        : const Color(0xFF1F5F8B),
+                        : CockpitColors.dockButton,
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(horizontal: 4),
                     textStyle: TextStyle(
@@ -497,14 +508,14 @@ class _AppDock extends StatelessWidget {
           }),
           SizedBox(
             width: buttonWidth,
-            height: 48,
+            height: layout.short ? 44 : 48,
             child: OutlinedButton(
               style: OutlinedButton.styleFrom(
                 padding: EdgeInsets.zero,
                 minimumSize: const Size(48, 48),
               ),
               onPressed: () => _editDock(context),
-              child: const Text('新增', maxLines: 1),
+              child: Text('新增', maxLines: 1),
             ),
           ),
         ],
@@ -521,12 +532,12 @@ class _AppDock extends StatelessWidget {
           builder: (context, setState) {
             return AlertDialog(
               backgroundColor: CockpitColors.panel,
-              title: const Text('選擇要放在底部的應用'),
+              title: Text('選擇要放在底部的應用'),
               content: SizedBox(
                 width: 520,
                 height: 280,
                 child: controller.installedApps.isEmpty
-                    ? const Text('目前讀不到已安裝應用。Brave 仍會保留在快捷列。')
+                    ? Text('目前讀不到已安裝應用。Brave 仍會保留在快捷列。')
                     : ListView(
                         children: controller.installedApps.map((app) {
                           final checked = selected.contains(app.packageName);
@@ -550,11 +561,11 @@ class _AppDock extends StatelessWidget {
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(context),
-                  child: const Text('取消'),
+                  child: Text('取消'),
                 ),
                 FilledButton(
                   onPressed: () => Navigator.pop(context, selected.toList()),
-                  child: const Text('完成'),
+                  child: Text('完成'),
                 ),
               ],
             );

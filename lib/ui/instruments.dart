@@ -58,14 +58,14 @@ class AltitudeReadout extends StatelessWidget {
       label: altitudeSemanticsLabel(altitude),
       child: Container(
         decoration: BoxDecoration(
-          color: const Color(0xCC0B1A2B),
+          color: CockpitColors.tapeFill,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: CockpitColors.line, width: 2),
         ),
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
         child: Column(
           children: [
-            const Text(
+            Text(
               '高度',
               style: TextStyle(
                 color: CockpitColors.cyan,
@@ -75,7 +75,7 @@ class AltitudeReadout extends StatelessWidget {
             ),
             const Spacer(),
             if (altitude == null)
-              const FittedBox(
+              FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(
                   '無高度資料',
@@ -94,15 +94,15 @@ class AltitudeReadout extends StatelessWidget {
                 fit: BoxFit.scaleDown,
                 child: Text(
                   altitude.round().toString(),
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: CockpitColors.text,
                     fontSize: 28,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
               ),
               const SizedBox(height: 2),
-              const Text(
+              Text(
                 '公尺',
                 style: TextStyle(
                   color: CockpitColors.amber,
@@ -177,7 +177,7 @@ class AttitudeIndicator extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (pitchDeg == null || rollDeg == null) {
-      return const Center(
+      return Center(
         child: Padding(
           padding: EdgeInsets.symmetric(horizontal: 6),
           child: Text(
@@ -212,7 +212,7 @@ class _TapePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final bg = Paint()..color = const Color(0xCC0B1A2B);
+    final bg = Paint()..color = CockpitColors.tapeFill;
     final border = Paint()
       ..color = CockpitColors.line
       ..style = PaintingStyle.stroke
@@ -227,7 +227,7 @@ class _TapePainter extends CustomPainter {
     final title = TextPainter(
       text: TextSpan(
         text: label,
-        style: const TextStyle(color: CockpitColors.cyan, fontSize: 14),
+        style: TextStyle(color: CockpitColors.cyan, fontSize: 14),
       ),
       textDirection: TextDirection.ltr,
     )..layout();
@@ -237,7 +237,7 @@ class _TapePainter extends CustomPainter {
       final missing = _fitSingleLine(
         missingText,
         maxWidth: size.width - 8,
-        style: const TextStyle(
+        style: TextStyle(
           color: CockpitColors.muted,
           fontSize: 13,
           fontWeight: FontWeight.w700,
@@ -273,7 +273,7 @@ class _TapePainter extends CustomPainter {
         final tp = TextPainter(
           text: TextSpan(
             text: mark.toString(),
-            style: const TextStyle(color: CockpitColors.text, fontSize: 11),
+            style: TextStyle(color: CockpitColors.text, fontSize: 11),
           ),
           textDirection: TextDirection.ltr,
         )..layout();
@@ -289,12 +289,12 @@ class _TapePainter extends CustomPainter {
       ),
       const Radius.circular(8),
     );
-    canvas.drawRRect(box, Paint()..color = const Color(0xFF1D4E78));
+    canvas.drawRRect(box, Paint()..color = CockpitColors.tapeBox);
     final valueText = TextPainter(
       text: TextSpan(
         text: value!.round().toString(),
-        style: const TextStyle(
-          color: Colors.white,
+        style: TextStyle(
+          color: CockpitColors.text,
           fontSize: 26,
           fontWeight: FontWeight.w800,
         ),
@@ -308,7 +308,7 @@ class _TapePainter extends CustomPainter {
     final unitText = TextPainter(
       text: TextSpan(
         text: unit,
-        style: const TextStyle(color: CockpitColors.amber, fontSize: 12),
+        style: TextStyle(color: CockpitColors.amber, fontSize: 12),
       ),
       textDirection: TextDirection.ltr,
     )..layout();
@@ -332,7 +332,7 @@ class _CompassPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
     final radius = math.min(size.width, size.height) / 2 - 6;
-    canvas.drawCircle(center, radius, Paint()..color = const Color(0xFF0C2236));
+    canvas.drawCircle(center, radius, Paint()..color = CockpitColors.compassFill);
     canvas.drawCircle(
       center,
       radius,
@@ -347,7 +347,7 @@ class _CompassPainter extends CustomPainter {
       final missing = _fitSingleLine(
         '無航向資料',
         maxWidth: size.width - 16,
-        style: const TextStyle(color: CockpitColors.muted, fontSize: 18),
+        style: TextStyle(color: CockpitColors.muted, fontSize: 18),
       );
       missing.paint(
         canvas,
@@ -409,8 +409,8 @@ class _CompassPainter extends CustomPainter {
     final tp = TextPainter(
       text: TextSpan(
         text: text,
-        style: const TextStyle(
-          color: Colors.white,
+        style: TextStyle(
+          color: CockpitColors.text,
           fontSize: 22,
           fontWeight: FontWeight.w800,
         ),
@@ -459,7 +459,7 @@ class _AttitudePainter extends CustomPainter {
       Offset(-size.width, pitchOffset),
       Offset(size.width, pitchOffset),
       Paint()
-        ..color = Colors.white
+        ..color = CockpitColors.text
         ..strokeWidth = 2,
     );
     canvas.restore();

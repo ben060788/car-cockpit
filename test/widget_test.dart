@@ -1,10 +1,13 @@
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mazda3_cockpit/fuel/fuel_charts.dart';
 import 'package:mazda3_cockpit/main.dart';
 import 'package:mazda3_cockpit/models/models.dart';
+import 'package:mazda3_cockpit/nav/nav_guidance.dart';
 import 'package:mazda3_cockpit/state/cockpit_controller.dart';
 import 'package:mazda3_cockpit/theme/cockpit_theme.dart';
+import 'package:mazda3_cockpit/theme/day_night.dart';
 import 'package:mazda3_cockpit/ui/cockpit_shell.dart';
 import 'package:mazda3_cockpit/ui/home_side_panel.dart';
 import 'package:mazda3_cockpit/ui/instruments.dart';
@@ -28,19 +31,6 @@ Future<void> _openPage(
 }) async {
   if (short) {
     final target = find.byTooltip(label);
-    final nav = find.descendant(
-      of: find.byKey(const Key('side-nav')),
-      matching: find.byType(Scrollable),
-    );
-    if (target.evaluate().isEmpty) {
-      try {
-        await tester.scrollUntilVisible(target, 48, scrollable: nav);
-      } on StateError {
-        await tester.scrollUntilVisible(target, -48, scrollable: nav);
-      }
-    }
-    await tester.ensureVisible(target);
-    await tester.pump();
     await tester.tap(target);
   } else {
     await tester.tap(find.text(label));
@@ -83,6 +73,7 @@ void main() {
 
     for (final label in ['導航', '音樂', '影片', '油耗', '藍牙', '設定', '儀表']) {
       await _openPage(tester, label, short: true);
+      expect(tester.takeException(), isNull, reason: 'overflow on $label');
       if (label == '設定') {
         expect(find.text('更新來源'), findsOneWidget);
         expect(find.textContaining('GitHub'), findsOneWidget);
@@ -257,7 +248,24 @@ void main() {
     expect(wind.bottom, lessThanOrEqualTo(city.top));
     expect(rain.height, greaterThan(10));
     expect(wind.height, greaterThan(10));
+    expect(city.bottom, lessThanOrEqualTo(tester.getRect(weatherPanel).bottom));
     expect(tester.takeException(), isNull);
+
+    controller.navGuidance = sampleScreenshotGuidance();
+    controller.banner = '已記住車位';
+    controller.notifyListeners();
+    await tester.pump();
+    final guidedCity = tester.getRect(find.text('設定城市'));
+    final guidedPanel = tester.getRect(find.byType(HomeSidePanel));
+    expect(find.text('降雨'), findsOneWidget);
+    expect(find.text('風速'), findsOneWidget);
+    expect(guidedCity.bottom, lessThanOrEqualTo(guidedPanel.bottom + 0.5));
+    expect(guidedCity.top, greaterThan(tester.getRect(find.text('風速')).bottom));
+    expect(tester.takeException(), isNull);
+    controller.banner = null;
+    controller.navGuidance = NavGuidance.idle(permissionGranted: false);
+    controller.notifyListeners();
+    await tester.pump();
 
     for (final title in ['羅盤', '姿態', '行程', '車位', '天氣']) {
       await tester.tap(find.text('點此切換'));
@@ -419,6 +427,96 @@ void main() {
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(seconds: 1));
+    }
+  });
+
+  testWidgets('requested head-unit sizes stay intact in light and dark', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    for (final size in const [
+      Size(1024, 600),
+      Size(800, 480),
+      Size(1280, 720),
+      Size(780, 360),
+    ]) {
+      for (final light in [true, false]) {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1.0;
+        final controller = CockpitController();
+        addTearDown(controller.dispose);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildCockpitTheme(light: light),
+            home: CockpitShell(controller: controller),
+          ),
+        );
+        await tester.pump();
+        controller.themePreference = light
+            ? ThemePreference.light
+            : ThemePreference.dark;
+        controller.fuelFills = sampleScreenshotFills();
+        controller.navGuidance = sampleScreenshotGuidance();
+        controller.banner = '已記住車位';
+        controller.notifyListeners();
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+
+        final nav = tester.getRect(find.byKey(const Key('side-nav')));
+        expect(nav.top, greaterThanOrEqualTo(0));
+        expect(nav.bottom, lessThanOrEqualTo(size.height + 0.5));
+        if (size.height < 430) {
+          final cityButton = tester.getRect(find.text('設定城市'));
+          final weatherPanel = tester.getRect(find.byType(HomeSidePanel));
+          expect(cityButton.bottom, lessThanOrEqualTo(weatherPanel.bottom + 0.5));
+        }
+
+        if (size.height >= 560) {
+          await tester.tap(find.text('導航').first);
+        } else {
+          await tester.tap(find.byTooltip('導航'));
+        }
+        await tester.pump();
+        expect(find.textContaining('右轉'), findsWidgets);
+        expect(find.textContaining('緯度'), findsNothing);
+        expect(tester.takeException(), isNull);
+
+        if (size.height >= 560) {
+          await tester.tap(find.text('油耗'));
+        } else {
+          await tester.tap(find.byTooltip('油耗'));
+        }
+        await tester.pump();
+        expect(find.text('油耗趨勢'), findsOneWidget);
+        expect(find.textContaining('尚無完整加油'), findsNothing);
+        expect(tester.takeException(), isNull);
+
+        controller.fuelFills = [];
+        controller.notifyListeners();
+        await tester.pump();
+        expect(find.text('還沒有加油紀錄'), findsOneWidget);
+        expect(find.text('尚無完整區間'), findsOneWidget);
+        expect(find.text('記錄第一次加油'), findsOneWidget);
+        final emptyTitle = tester.getRect(find.text('還沒有加油紀錄'));
+        expect(emptyTitle.bottom, lessThanOrEqualTo(size.height));
+        expect(tester.takeException(), isNull);
+        controller.fuelFills = sampleScreenshotFills();
+        controller.notifyListeners();
+        await tester.pump();
+
+        controller.sidebarSide = SidebarSide.right;
+        controller.notifyListeners();
+        await tester.pump();
+        final moved = tester.getRect(find.byKey(const Key('side-nav')));
+        expect(moved.right, greaterThan(size.width - 20));
+        expect(tester.takeException(), isNull);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(milliseconds: 200));
+      }
     }
   });
 }

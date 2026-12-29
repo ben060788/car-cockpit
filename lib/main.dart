@@ -39,11 +39,18 @@ class _Mazda3CockpitAppState extends State<Mazda3CockpitApp> {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: '馬自達3 座艙',
-      debugShowCheckedModeBanner: false,
-      theme: buildCockpitTheme(),
-      home: CockpitShell(controller: controller),
+    return AnimatedBuilder(
+      animation: controller,
+      builder: (context, _) {
+        final light = !controller.nightMode && controller.useLightTheme;
+        CockpitColors.apply(light ? CockpitPalette.day : CockpitPalette.dark);
+        return MaterialApp(
+          title: '馬自達3 座艙',
+          debugShowCheckedModeBanner: false,
+          theme: buildCockpitTheme(light: light),
+          home: CockpitShell(controller: controller),
+        );
+      },
     );
   }
 }
