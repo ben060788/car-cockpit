@@ -129,8 +129,10 @@ class _StatusBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final time =
-        '${controller.now.hour.toString().padLeft(2, '0')}:${controller.now.minute.toString().padLeft(2, '0')}';
+    final time = statusClockLabel(
+      controller.now,
+      short: layout.short,
+    );
     final temp = controller.weather == null
         ? '--°C'
         : '${controller.weather!.temperatureC.round()}°C';
@@ -159,11 +161,14 @@ class _StatusBar extends StatelessWidget {
             const SizedBox(width: 8),
             Text('座艙介面', style: TextStyle(color: CockpitColors.muted)),
           ],
-          SizedBox(width: layout.short ? 8 : 16),
+          SizedBox(width: layout.short ? 6 : 12),
           Text(
             time,
+            key: const Key('status-clock'),
+            maxLines: 1,
+            softWrap: false,
             style: TextStyle(
-              fontSize: layout.short ? 16 : 20,
+              fontSize: layout.short ? 13 : (layout.compact ? 15 : 17),
               fontWeight: FontWeight.w700,
             ),
           ),

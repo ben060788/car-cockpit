@@ -45,7 +45,7 @@ class LinkReceiver {
     } catch (_) {
       // Head units without a usable network interface simply have no URL.
     }
-    return urls;
+    return rankReceiverUrls(urls);
   }
 
   Future<void> start() async {
@@ -301,4 +301,43 @@ class LinkReceiver {
 class _FailureState {
   int count = 0;
   DateTime? lockedUntil;
+}
+
+/// Prefer a private LAN address a phone on the same Wi-Fi can open.
+int receiverUrlLanScore(String url) {
+  final host = Uri.tryParse(url)?.host ?? '';
+  final parts = host.split('.');
+  if (parts.length != 4) {
+    return 0;
+  }
+  final octets = <int>[];
+  for (final part in parts) {
+    final value = int.tryParse(part);
+    if (value == null || value < 0 || value > 255) {
+      return 0;
+    }
+    octets.add(value);
+  }
+  if (octets[0] == 192 && octets[1] == 168) {
+    return 300;
+  }
+  if (octets[0] == 10) {
+    return 200;
+  }
+  if (octets[0] == 172 && octets[1] >= 16 && octets[1] <= 31) {
+    return 100;
+  }
+  return 10;
+}
+
+List<String> rankReceiverUrls(List<String> urls) {
+  final ranked = [...urls];
+  ranked.sort((a, b) {
+    final score = receiverUrlLanScore(b).compareTo(receiverUrlLanScore(a));
+    if (score != 0) {
+      return score;
+    }
+    return a.compareTo(b);
+  });
+  return ranked;
 }

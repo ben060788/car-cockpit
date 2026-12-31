@@ -20,4 +20,10 @@ void main() {
     expect(statusPeriodLabel(true), '日間');
     expect(statusPeriodLabel(false), '夜間');
   });
+
+  test('status clock uses Taipei date, weekday, and time', () {
+    final instant = DateTime.utc(2026, 12, 31, 2, 39);
+    expect(statusClockLabel(instant, short: false), '2026/12/31 週四 10:39');
+    expect(statusClockLabel(instant, short: true), '12/31 週四 10:39');
+  });
 }

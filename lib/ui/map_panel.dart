@@ -84,126 +84,148 @@ class _MapPanelState extends State<MapPanel> {
     final layout = CockpitLayout.of(context);
     final heading = controller.headingDeg;
     final parking = controller.parkingSpot;
-    return Column(
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: widget.denseHeader
-                  ? const SizedBox.shrink()
-                  : Text(
-                      gps == null ? '地圖：尚無 GPS' : '地圖：目前位置',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: gps == null ? CockpitColors.warn : CockpitColors.good,
-                        fontWeight: FontWeight.w700,
-                        fontSize: layout.short ? 12 : 14,
+    final buttonSize = layout.short ? 40.0 : 48.0;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(14),
+      child: Stack(
+        children: [
+          FlutterMap(
+            mapController: _mapController,
+            options: MapOptions(
+              initialCenter: center,
+              initialZoom: gps == null ? 12 : 16,
+              onPositionChanged: (camera, hasGesture) {
+                if (hasGesture && _follow) {
+                  setState(() => _follow = false);
+                }
+              },
+            ),
+            children: [
+              TileLayer(
+                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                userAgentPackageName: 'tw.benxiao.mazda3_cockpit',
+                tileBuilder: CockpitColors.light
+                    ? null
+                    : (context, tileWidget, tile) {
+                        return ColorFiltered(
+                          colorFilter: const ColorFilter.matrix(<double>[
+                            -0.28, 0.02, 0.04, 0, 78,
+                            0.02, -0.24, 0.06, 0, 86,
+                            0.03, 0.05, -0.16, 0, 108,
+                            0, 0, 0, 1, 0,
+                          ]),
+                          child: tileWidget,
+                        );
+                      },
+              ),
+              if (parking != null)
+                MarkerLayer(
+                  markers: [
+                    Marker(
+                      point: LatLng(parking.latitude, parking.longitude),
+                      width: 36,
+                      height: 36,
+                      child: Icon(
+                        Icons.local_parking,
+                        color: CockpitColors.amber,
+                        size: 28,
                       ),
                     ),
-            ),
-            SizedBox(
-              width: layout.short ? 36 : 48,
-              height: layout.short ? 36 : 48,
-              child: IconButton(
-                tooltip: '回到目前位置',
-                padding: EdgeInsets.zero,
-                onPressed: _recenter,
-                icon: Icon(Icons.my_location, color: CockpitColors.cyan),
-              ),
-            ),
-            SizedBox(
-              height: layout.short ? 36 : 48,
-              child: layout.short
-                  ? IconButton(
-                      tooltip: '開啟導航',
-                      padding: EdgeInsets.zero,
-                      onPressed: controller.openNavigation,
-                      icon: Icon(Icons.navigation, color: CockpitColors.cyan),
-                    )
-                  : FilledButton(
-                      onPressed: controller.openNavigation,
-                      child: Text('開啟導航'),
-                    ),
-            ),
-          ],
-        ),
-        SizedBox(height: layout.short ? 4 : 6),
-        Expanded(
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(14),
-            child: FlutterMap(
-              mapController: _mapController,
-              options: MapOptions(
-                initialCenter: center,
-                initialZoom: gps == null ? 12 : 16,
-                onPositionChanged: (camera, hasGesture) {
-                  if (hasGesture && _follow) {
-                    setState(() => _follow = false);
-                  }
-                },
-              ),
-              children: [
-                TileLayer(
-                  urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                  userAgentPackageName: 'tw.benxiao.mazda3_cockpit',
-                  tileBuilder: CockpitColors.light
-                      ? null
-                      : (context, tileWidget, tile) {
-                          return ColorFiltered(
-                            colorFilter: const ColorFilter.matrix(<double>[
-                              -0.28, 0.02, 0.04, 0, 78,
-                              0.02, -0.24, 0.06, 0, 86,
-                              0.03, 0.05, -0.16, 0, 108,
-                              0, 0, 0, 1, 0,
-                            ]),
-                            child: tileWidget,
-                          );
-                        },
+                  ],
                 ),
-                if (parking != null)
-                  MarkerLayer(
-                    markers: [
-                      Marker(
-                        point: LatLng(parking.latitude, parking.longitude),
-                        width: 36,
-                        height: 36,
+              if (gps != null)
+                MarkerLayer(
+                  markers: [
+                    Marker(
+                      point: LatLng(gps.latitude, gps.longitude),
+                      width: 42,
+                      height: 42,
+                      child: Transform.rotate(
+                        angle: ((heading ?? 0) * 3.1415926535) / 180,
                         child: Icon(
-                          Icons.local_parking,
-                          color: CockpitColors.amber,
-                          size: 28,
+                          Icons.navigation,
+                          color: heading == null ? CockpitColors.muted : CockpitColors.soulRed,
+                          size: 34,
                         ),
                       ),
-                    ],
-                  ),
-                if (gps != null)
-                  MarkerLayer(
-                    markers: [
-                      Marker(
-                        point: LatLng(gps.latitude, gps.longitude),
-                        width: 42,
-                        height: 42,
-                        child: Transform.rotate(
-                          angle: ((heading ?? 0) * 3.1415926535) / 180,
-                          child: Icon(
-                            Icons.navigation,
-                            color: heading == null ? CockpitColors.muted : CockpitColors.soulRed,
-                            size: 34,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                SimpleAttributionLayer(
-                  backgroundColor: CockpitColors.panel.withValues(alpha: 0.86),
-                  foregroundColor: CockpitColors.text,
-                  builder: (context) => Text('© OpenStreetMap contributors'),
+                    ),
+                  ],
                 ),
-              ],
+              SimpleAttributionLayer(
+                alignment: Alignment.bottomLeft,
+                backgroundColor: CockpitColors.panel.withValues(alpha: 0.86),
+                foregroundColor: CockpitColors.text,
+                builder: (context) => Text(
+                  '© OpenStreetMap',
+                  style: TextStyle(fontSize: layout.short ? 9 : 11),
+                ),
+              ),
+            ],
+          ),
+          if (!widget.denseHeader)
+            Positioned(
+              left: 8,
+              top: 8,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: CockpitColors.panel.withValues(alpha: 0.88),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  child: Text(
+                    gps == null ? '地圖：尚無 GPS' : '地圖：目前位置',
+                    style: TextStyle(
+                      color: gps == null ? CockpitColors.warn : CockpitColors.good,
+                      fontWeight: FontWeight.w700,
+                      fontSize: layout.short ? 11 : 13,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          Positioned(
+            right: 8,
+            bottom: 8,
+            child: Material(
+              color: CockpitColors.panel.withValues(alpha: 0.92),
+              borderRadius: BorderRadius.circular(12),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      width: buttonSize,
+                      height: buttonSize,
+                      child: IconButton(
+                        tooltip: '回到目前位置',
+                        padding: EdgeInsets.zero,
+                        onPressed: _recenter,
+                        icon: Icon(Icons.my_location, color: CockpitColors.cyan),
+                      ),
+                    ),
+                    SizedBox(
+                      height: buttonSize,
+                      child: layout.short
+                          ? IconButton(
+                              tooltip: '開啟導航',
+                              padding: EdgeInsets.zero,
+                              onPressed: controller.openNavigation,
+                              icon: Icon(Icons.navigation, color: CockpitColors.cyan),
+                            )
+                          : FilledButton(
+                              onPressed: controller.openNavigation,
+                              child: const Text('開啟導航'),
+                            ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

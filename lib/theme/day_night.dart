@@ -26,6 +26,25 @@ bool resolveLightTheme(ThemePreference preference, [DateTime? now]) {
 /// Status-bar label for the night HUD button. Light mode must not say 夜間.
 String statusPeriodLabel(bool lightTheme) => lightTheme ? '日間' : '夜間';
 
+const _taipeiWeekdays = ['週一', '週二', '週三', '週四', '週五', '週六', '週日'];
+
+/// Asia/Taipei date and time for the status bar.
+/// Full screens use `2026/12/31 週四 10:39`. Short screens drop the year.
+String statusClockLabel(DateTime now, {required bool short}) {
+  final taipei = taipeiTime(now);
+  final month = taipei.month.toString().padLeft(2, '0');
+  final day = taipei.day.toString().padLeft(2, '0');
+  final hour = taipei.hour.toString().padLeft(2, '0');
+  final minute = taipei.minute.toString().padLeft(2, '0');
+  final weekday = _taipeiWeekdays[taipei.weekday - 1];
+  final clock = '$hour:$minute';
+  if (short) {
+    return '$month/$day $weekday $clock';
+  }
+  final year = taipei.year.toString().padLeft(4, '0');
+  return '$year/$month/$day $weekday $clock';
+}
+
 String themePreferenceLabel(ThemePreference preference) {
   switch (preference) {
     case ThemePreference.auto:

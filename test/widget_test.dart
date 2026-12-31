@@ -59,6 +59,8 @@ void main() {
     expect(find.byTooltip('開啟導航'), findsOneWidget);
     expect(find.byTooltip('回到目前位置'), findsOneWidget);
     expect(find.byKey(const Key('night-mode-button')), findsOneWidget);
+    expect(find.byKey(const Key('status-clock')), findsOneWidget);
+    expect(find.textContaining('週'), findsWidgets);
     expect(find.text('時速'), findsOneWidget);
     expect(find.byType(FlutterMap), findsOneWidget);
     expect(find.byIcon(Icons.play_circle), findsOneWidget);
@@ -485,6 +487,17 @@ void main() {
         expect(tester.takeException(), isNull);
 
         if (size.height >= 560) {
+          await tester.tap(find.text('影片'));
+        } else {
+          await tester.tap(find.byTooltip('影片'));
+        }
+        await tester.pump();
+        expect(find.byKey(const Key('receiver-pin')), findsOneWidget);
+        expect(find.byKey(const Key('video-page-scrollbar')), findsOneWidget);
+        expect(find.text('顯示網址'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        if (size.height >= 560) {
           await tester.tap(find.text('油耗'));
         } else {
           await tester.tap(find.byTooltip('油耗'));
@@ -547,6 +560,46 @@ void main() {
     await tester.pump();
     expect(find.text('夜間'), findsOneWidget);
     expect(find.text('日間'), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('video page shows a QR code and can reveal the receiver URL', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(1024, 600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = CockpitController();
+    addTearDown(controller.dispose);
+    controller.pin = '246810';
+    controller.receiverUrls = [
+      'http://8.8.8.8:8787',
+      'http://192.168.1.20:8787',
+    ];
+    controller.page = CockpitPage.video;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildCockpitTheme(light: true),
+        home: CockpitShell(controller: controller),
+      ),
+    );
+    await tester.pump();
+    expect(find.byKey(const Key('receiver-qr')), findsOneWidget);
+    expect(find.text('PIN：246810'), findsOneWidget);
+    expect(find.text('http://192.168.1.20:8787'), findsNothing);
+    expect(find.text('區網 1'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('toggle-receiver-url')));
+    await tester.pump();
+    expect(find.text('http://192.168.1.20:8787'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('receiver-url-1')));
+    await tester.pump();
+    expect(find.text('http://8.8.8.8:8787'), findsOneWidget);
+    expect(find.byKey(const Key('video-page-scroll')), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox.shrink());

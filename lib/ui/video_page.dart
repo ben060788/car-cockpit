@@ -1,13 +1,18 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../models/models.dart';
 import '../services/link_parser.dart';
+import '../services/link_receiver.dart';
 import '../state/cockpit_controller.dart';
 import '../theme/cockpit_theme.dart';
 import 'layout_metrics.dart';
+import 'receiver_qr.dart';
 
 class VideoPage extends StatefulWidget {
   const VideoPage({super.key, required this.controller});
@@ -20,10 +25,13 @@ class VideoPage extends StatefulWidget {
 
 class _VideoPageState extends State<VideoPage> {
   final _linkController = TextEditingController();
+  final _pageScroll = ScrollController();
   VideoPlayerController? _video;
   WebViewController? _web;
   String? _loadedUrl;
   String? _playerError;
+  bool _showUrl = false;
+  int _urlIndex = 0;
 
   CockpitController get controller => widget.controller;
 
@@ -39,6 +47,7 @@ class _VideoPageState extends State<VideoPage> {
     controller.removeListener(_onController);
     _video?.dispose();
     _linkController.dispose();
+    _pageScroll.dispose();
     super.dispose();
   }
 
@@ -97,97 +106,198 @@ class _VideoPageState extends State<VideoPage> {
     if (mounted) setState(() {});
   }
 
+  List<String> get _urls => rankReceiverUrls(controller.receiverUrls);
+
+  String? get _selectedUrl {
+    final urls = _urls;
+    if (urls.isEmpty) {
+      return null;
+    }
+    final index = _urlIndex.clamp(0, urls.length - 1);
+    return urls[index];
+  }
+
   @override
   Widget build(BuildContext context) {
     final safety = controller.safety;
     final layout = CockpitLayout.of(context);
     return Container(
       decoration: cockpitPanelDecoration(),
-      padding: EdgeInsets.all(layout.short ? 6 : 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '影片',
-            style: TextStyle(
-              color: CockpitColors.cyan,
-              fontSize: layout.short ? 16 : 22,
+      padding: EdgeInsets.all(layout.short ? 6 : 10),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final playerMin = layout.short ? 168.0 : 240.0;
+          return Scrollbar(
+            key: const Key('video-page-scrollbar'),
+            controller: _pageScroll,
+            thumbVisibility: true,
+            child: CustomScrollView(
+              key: const Key('video-page-scroll'),
+              controller: _pageScroll,
+              slivers: [
+                SliverToBoxAdapter(child: _header(layout)),
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: math.min(playerMin, constraints.maxHeight),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 6, right: 8),
+                      child: _playerArea(safety.videoAllowed, safety.blockReason),
+                    ),
+                  ),
+                ),
+              ],
             ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _header(CockpitLayout layout) {
+    final url = _selectedUrl;
+    final modulePixels = layout.short ? 4 : 5;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '影片',
+          style: TextStyle(
+            color: CockpitColors.cyan,
+            fontSize: layout.short ? 16 : 20,
           ),
-          if (!layout.short) ...[
-            const SizedBox(height: 6),
-            Text(
-              '手機請連上與車機相同的網路，開啟下方網址並輸入 PIN。預設會用 Brave 播放。',
-              style: TextStyle(color: CockpitColors.muted, fontSize: 14),
-            ),
-          ],
-          const SizedBox(height: 4),
-          Text(
-            controller.receiverUrls.isEmpty
-                ? '目前沒有可用的區網位址，請先連接 Wi-Fi 或熱點'
-                : controller.receiverUrls.join('   '),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: CockpitColors.amber,
-              fontSize: layout.short ? 13 : 18,
-            ),
-          ),
-          Text(
-            'PIN：${controller.pin}',
-            style: TextStyle(
-              color: CockpitColors.text,
-              fontSize: layout.short ? 16 : 28,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          if (controller.receiverError != null)
-            Text(controller.receiverError!, style: TextStyle(color: CockpitColors.warn)),
-          SizedBox(height: layout.short ? 4 : 8),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _linkController,
-                  decoration: InputDecoration(
-                    hintText: '在車機直接輸入連結',
-                    filled: true,
-                    fillColor: CockpitColors.panelAlt,
-                    isDense: true,
+        ),
+        const SizedBox(height: 4),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (url != null)
+              ReceiverQrCode(data: url, modulePixels: modulePixels)
+            else
+              SizedBox(
+                width: layout.short ? 132 : 165,
+                height: layout.short ? 132 : 165,
+                child: Center(
+                  child: Text(
+                    '尚無區網',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: CockpitColors.warn, fontSize: 12),
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
-              SizedBox(
-                height: 48,
-                child: FilledButton(
-                  onPressed: () => _open(VideoOpenMode.brave),
-                  child: Text('用 Brave 開啟'),
-                ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'PIN：${controller.pin}',
+                    key: const Key('receiver-pin'),
+                    style: TextStyle(
+                      color: CockpitColors.text,
+                      fontSize: layout.short ? 18 : 26,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  if (!layout.short)
+                    Text(
+                      '手機掃描 QR code，輸入 PIN 後即可傳送連結。',
+                      style: TextStyle(color: CockpitColors.muted, fontSize: 13),
+                    ),
+                  if (_urls.length > 1) ...[
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        for (var i = 0; i < _urls.length; i++)
+                          ChoiceChip(
+                            key: Key('receiver-url-$i'),
+                            label: Text(i == 0 ? '區網 ${i + 1}' : '網址 ${i + 1}'),
+                            selected: _urlIndex.clamp(0, _urls.length - 1) == i,
+                            onSelected: (_) => setState(() => _urlIndex = i),
+                          ),
+                      ],
+                    ),
+                  ],
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      key: const Key('toggle-receiver-url'),
+                      onPressed: url == null
+                          ? null
+                          : () => setState(() => _showUrl = !_showUrl),
+                      child: Text(_showUrl ? '隱藏網址' : '顯示網址'),
+                    ),
+                  ),
+                  if (_showUrl && url != null)
+                    Text(
+                      url,
+                      key: const Key('receiver-url-text'),
+                      style: TextStyle(
+                        color: CockpitColors.amber,
+                        fontSize: layout.short ? 12 : 16,
+                      ),
+                    ),
+                  if (controller.receiverUrls.isEmpty)
+                    Text(
+                      '目前沒有可用的區網位址，請先連接 Wi-Fi 或熱點',
+                      style: TextStyle(
+                        color: CockpitColors.amber,
+                        fontSize: layout.short ? 12 : 14,
+                      ),
+                    ),
+                ],
               ),
-              const SizedBox(width: 8),
-              SizedBox(
-                height: 48,
-                child: OutlinedButton(
-                  onPressed: () => _open(VideoOpenMode.inApp),
-                  child: Text('內建播放'),
-                ),
-              ),
-            ],
-          ),
-          if (controller.pendingLink != null) ...[
-            const SizedBox(height: 6),
-            Text(
-              '待播連結：${controller.pendingLink}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: CockpitColors.text),
             ),
           ],
-          SizedBox(height: layout.short ? 4 : 8),
-          Expanded(child: _playerArea(safety.videoAllowed, safety.blockReason)),
+        ),
+        if (controller.receiverError != null)
+          Text(controller.receiverError!, style: TextStyle(color: CockpitColors.warn)),
+        SizedBox(height: layout.short ? 4 : 6),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _linkController,
+                decoration: InputDecoration(
+                  hintText: '在車機直接輸入連結',
+                  filled: true,
+                  fillColor: CockpitColors.panelAlt,
+                  isDense: true,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            SizedBox(
+              height: 48,
+              child: FilledButton(
+                onPressed: () => _open(VideoOpenMode.brave),
+                child: const Text('用 Brave 開啟'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            SizedBox(
+              height: 48,
+              child: OutlinedButton(
+                onPressed: () => _open(VideoOpenMode.inApp),
+                child: const Text('內建播放'),
+              ),
+            ),
+          ],
+        ),
+        if (controller.pendingLink != null) ...[
+          const SizedBox(height: 6),
+          Text(
+            '待播連結：${controller.pendingLink}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: CockpitColors.text),
+          ),
         ],
-      ),
+      ],
     );
   }
 
@@ -198,12 +308,16 @@ class _VideoPageState extends State<VideoPage> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(reason, style: TextStyle(color: CockpitColors.warn, fontSize: 20)),
+            Text(
+              reason,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: CockpitColors.warn, fontSize: layoutFont(context)),
+            ),
             const SizedBox(height: 12),
             if (!controller.safety.gpsAvailable || controller.gps?.speedKmh == null)
               FilledButton(
                 onPressed: controller.confirmParked,
-                child: Text('我已停車，可以看影片'),
+                child: const Text('我已停車，可以看影片'),
               ),
           ],
         ),
@@ -215,20 +329,31 @@ class _VideoPageState extends State<VideoPage> {
           controller.braveInstalled
               ? '停車後可用 Brave 或內建播放器觀看'
               : '尚未安裝 Brave，可改用內建播放器',
-          style: TextStyle(color: CockpitColors.muted, fontSize: 18),
+          textAlign: TextAlign.center,
+          style: TextStyle(color: CockpitColors.muted, fontSize: 16),
         ),
       );
     }
     if (_playerError != null) {
       return Center(
-        child: Text(_playerError!, style: TextStyle(color: CockpitColors.warn, fontSize: 18)),
+        child: Text(
+          _playerError!,
+          textAlign: TextAlign.center,
+          style: TextStyle(color: CockpitColors.warn, fontSize: 16),
+        ),
       );
     }
     if (_web != null) {
       return _pictureGate(
         allowed: allowed,
         reason: reason,
-        child: WebViewWidget(controller: _web!),
+        child: WebViewWidget(
+          controller: _web!,
+          // Keep vertical drags on the page from stealing the embedded browser.
+          gestureRecognizers: {
+            Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
+          },
+        ),
       );
     }
     final video = _video;
@@ -267,7 +392,11 @@ class _VideoPageState extends State<VideoPage> {
         ],
       );
     }
-    return Center(child: CircularProgressIndicator());
+    return const Center(child: CircularProgressIndicator());
+  }
+
+  double layoutFont(BuildContext context) {
+    return CockpitLayout.of(context).short ? 14 : 18;
   }
 
   Widget _pictureGate({
